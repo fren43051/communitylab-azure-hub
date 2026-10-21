@@ -1,0 +1,44 @@
+# Byte-compiled / optimized / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Entornos virtuales
+venv/
+.venv/
+env/
+ENV/
+
+# Variables de entorno y credenciales (mantener .env.example público)
+.env
+.env.*
+!.env.example
+.azure/
+*.pem
+*.key
+.secrets/
+*.db
+
+# IDEs y editores
+.idea/
+.vscode/
+.agents/
+.claude/
+.qwen/
+*.swp
+*.swo
+*~
+
+# Pruebas y cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Salidas, logs y archivos temporales
+output/
+*.log
+.streamlit/secrets.toml
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db

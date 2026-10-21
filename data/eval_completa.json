@@ -1,0 +1,459 @@
+{
+  "prompt_version": "2.0",
+  "muestra": 75,
+  "evaluados": 73,
+  "errores_llm": [
+    {
+      "id": "val_042",
+      "error": "No se pudo obtener JSON válido del LLM tras 3 intentos: Error code: 400 - {'error': {'message': \"The response was filtered due to the prompt triggering Azure OpenAI's content management policy. Please"
+    },
+    {
+      "id": "val_043",
+      "error": "No se pudo obtener JSON válido del LLM tras 3 intentos: Error code: 400 - {'error': {'message': \"The response was filtered due to the prompt triggering Azure OpenAI's content management policy. Please"
+    }
+  ],
+  "precision_categoria": 0.822,
+  "precision_sentimiento": 0.849,
+  "precision_soporte": 0.959,
+  "error_medio_relevancia": 0.92,
+  "detalles": [
+    {
+      "id": "val_001",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_002",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_003",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_004",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_005",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_006",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_007",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_008",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_009",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_010",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_011",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_012",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_013",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_014",
+      "esperado": "Logro",
+      "obtenido": "faq_tip",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_015",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_016",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_017",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_018",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_019",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_020",
+      "esperado": "Logro",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_021",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_022",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_023",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_024",
+      "esperado": "Logro",
+      "obtenido": "caso_exito",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_025",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_026",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_027",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_028",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_029",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_030",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_031",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_032",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_033",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_034",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_035",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_036",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_037",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_038",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_039",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_040",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_041",
+      "esperado": "Duda",
+      "obtenido": "faq_tip",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_044",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_045",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_046",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_047",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_048",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_049",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_050",
+      "esperado": "Duda",
+      "obtenido": "descartar",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_051",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_052",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_053",
+      "esperado": "Dificultad",
+      "obtenido": "faq_tip",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_054",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_055",
+      "esperado": "Dificultad",
+      "obtenido": "faq_tip",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_056",
+      "esperado": "Dificultad",
+      "obtenido": "faq_tip",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_057",
+      "esperado": "Dificultad",
+      "obtenido": "faq_tip",
+      "ok_categoria": false
+    },
+    {
+      "id": "val_058",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_059",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_060",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_061",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_062",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_063",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_064",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_065",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_066",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_067",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_068",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_069",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_070",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_071",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_072",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_073",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_074",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    },
+    {
+      "id": "val_075",
+      "esperado": "Dificultad",
+      "obtenido": "alerta_soporte",
+      "ok_categoria": true
+    }
+  ]
+}

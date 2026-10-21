@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "origen_comunidad": "Discord_Grupo_ONE_G10",
+  "periodo_referencia": "Semana_04_2026",
+  "interacciones": [
+    {
+      "id": "discord-msg-001",
+      "autor": "Mariana Souza",
+      "canal": "#logros-y-empleos",
+      "tipo": "testimonio",
+      "texto": "Comunidad, ¡quedé seleccionada para el puesto de Desarrolladora Junior de IA! El proyecto del curso de LangChain y Azure que construí en mi portafolio marcó toda la diferencia en la entrevista técnica. Muy agradecida con la comunidad por todo el apoyo y las mentorías.",
+      "metadata_origen": {
+        "plataforma": "discord",
+        "identificador_original": "msg-1234567890",
+        "fecha": "2026-09-28T14:30:00Z"
+      }
+    },
+    {
+      "id": "discord-msg-002",
+      "autor": "Lucas Albuquerque",
+      "canal": "#dudas-langgraph",
+      "tipo": "pregunta_tecnica",
+      "texto": "Tengo dudas sobre cómo estructurar los nodos condicionales en LangGraph cuando la respuesta del LLM necesita reintento con fallback. ¿Alguien tiene un ejemplo práctico de cómo armar el router sin caer en ciclos infinitos?",
+      "metadata_origen": {
+        "plataforma": "discord",
+        "identificador_original": "msg-1234567891",
+        "fecha": "2026-09-28T16:45:00Z"
+      }
+    },
+    {
+      "id": "discord-msg-003",
+      "autor": "Carlos Mendoza",
+      "canal": "#feedback-cursos",
+      "tipo": "feedback",
+      "texto": "Excelente la masterclass de agentes autónomos y persistencia en Azure Blob Storage. La explicación de la arquitectura me aclaró completamente cómo estructurar contenedores seguros para despliegue.",
+      "metadata_origen": {
+        "plataforma": "discord",
+        "identificador_original": "msg-1234567892",
+        "fecha": "2026-09-29T10:15:00Z"
+      }
+    },
+    {
+      "id": "discord-msg-004",
+      "autor": "Usuario Desconocido",
+      "canal": "#general",
+      "tipo": "sin_clasificar",
+      "texto": "   ",
+      "metadata_origen": {
+        "plataforma": "discord",
+        "identificador_original": "msg-1234567893",
+        "fecha": "2026-09-29T11:00:00Z"
+      }
+    }
+  ]
+}

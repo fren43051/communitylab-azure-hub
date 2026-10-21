@@ -1,0 +1,148 @@
+"""
+Endpoint webhook que recibe lotes de interacciones (ej. desde n8n / LinkedIn)
+y los procesa a traves del pipeline existente de CommunityLab, reutilizando
+los modelos, validador y grafo ya construidos sin modificarlos.
+"""
+import hmac
+import os
+import threading
+from collections import OrderedDict
+from datetime import datetime, timezone
+
+from dotenv import load_dotenv
+from fastapi import APIRouter, Header, HTTPException, status
+from pydantic import ValidationError
+
+from src.config.logging_utils import log_evento, obtener_logger
+from src.config.secrets import obtener_secreto
+from src.graph.build_graph import construir_grafo
+from src.ingestion.adaptador import adaptar_payload, hash_payload
+from src.ingestion.models import LoteInteraccionesCrudo
+from src.ingestion.validador import validar_lote_crudo
+
+load_dotenv()
+
+router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
+GRAFO = construir_grafo()
+LOGGER = obtener_logger("communitylab.webhook")
+
+# Idempotencia: respuestas recientes por hash SHA-256 del lote (n8n reintenta ante timeouts).
+_MAX_IDEMPOTENCIA = 200
+_RESPUESTAS: "OrderedDict[str, dict]" = OrderedDict()
+_CANDADO = threading.Lock()
+
+
+def _buscar_respuesta(huella: str) -> dict | None:
+    with _CANDADO:
+        respuesta = _RESPUESTAS.get(huella)
+        if respuesta is not None:
+            _RESPUESTAS.move_to_end(huella)
+        return respuesta
+
+
+def _guardar_respuesta(huella: str, respuesta: dict) -> None:
+    with _CANDADO:
+        _RESPUESTAS[huella] = respuesta
+        _RESPUESTAS.move_to_end(huella)
+        while len(_RESPUESTAS) > _MAX_IDEMPOTENCIA:
+            _RESPUESTAS.popitem(last=False)
+
+
+def validar_secreto_webhook(x_webhook_secret: str | None) -> None:
+    secreto_configurado = obtener_secreto("WEBHOOK_SECRET")
+
+    if not secreto_configurado:
+        raise RuntimeError(
+            "WEBHOOK_SECRET no está configurado (ni en Azure Key Vault ni en las variables de entorno)"
+        )
+
+    if not x_webhook_secret or not hmac.compare_digest(x_webhook_secret, secreto_configurado):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Secreto de webhook invalido",
+        )
+
+
+@router.get("/linkedin/health")
+def comprobar_estado_webhook() -> dict:
+    return {
+        "status": "ok",
+        "service": "communitylab",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@router.post("/linkedin")
+def recibir_datos_linkedin(
+    payload: dict,
+    x_webhook_secret: str | None = Header(default=None),
+) -> dict:
+    validar_secreto_webhook(x_webhook_secret)
+
+    huella = hash_payload(payload)
+    previa = _buscar_respuesta(huella)
+    if previa is not None:
+        log_evento(LOGGER, "lote duplicado, se devuelve la respuesta previa", huella=huella[:12])
+        return {**previa, "duplicado": True}
+
+    try:
+        lote_crudo = LoteInteraccionesCrudo.model_validate(adaptar_payload(payload))
+    except ValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=error.errors(),
+        ) from error
+
+    limite_items = int(os.getenv("WEBHOOK_MAX_ITEMS", "100"))
+
+    if len(lote_crudo.interacciones) > limite_items:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"El lote no puede superar {limite_items} interacciones",
+        )
+
+    lote_validado, rechazados = validar_lote_crudo(lote_crudo)
+
+    if not lote_validado.interacciones:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"mensaje": "No hay interacciones validas para procesar", "rechazados": rechazados},
+        )
+
+    estado_inicial = {
+        "lote": lote_validado,
+        "rechazados": rechazados,
+        "analisis": [],
+        "activos_generados": [],
+        "paquete_final": None,
+        "storage_resultado": None,
+    }
+
+    try:
+        resultado = GRAFO.invoke(estado_inicial)
+    except Exception as error:
+        log_evento(LOGGER, "fallo el procesamiento del lote", huella=huella[:12], error=str(error)[:300])
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se pudo procesar el lote recibido",
+        ) from error
+
+    paquete_final = resultado["paquete_final"]
+
+    respuesta = {
+        "status": "procesado",
+        "request_id": lote_crudo.request_id,
+        "huella": huella,
+        "duplicado": False,
+        "origen_comunidad": lote_crudo.origen_comunidad,
+        "periodo_referencia": lote_crudo.periodo_referencia,
+        "registros_recibidos": len(lote_crudo.interacciones),
+        "registros_rechazados": len(rechazados),
+        "paquete": paquete_final.model_dump(mode="json"),
+    }
+    _guardar_respuesta(huella, respuesta)
+    log_evento(
+        LOGGER, "lote procesado", request_id=lote_crudo.request_id, huella=huella[:12],
+        recibidos=len(lote_crudo.interacciones), rechazados=len(rechazados),
+    )
+    return respuesta

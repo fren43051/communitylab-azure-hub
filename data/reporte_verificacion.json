@@ -1,0 +1,68 @@
+{
+  "fecha": "2026-10-21T05:27:17",
+  "api": "https://communitylab-api.ambitioussea-bdbb1302.westus.azurecontainerapps.io",
+  "panel": "https://communitylab-panel.ambitioussea-bdbb1302.westus.azurecontainerapps.io",
+  "resultados": [
+    {
+      "nombre": "Secretos en Azure Key Vault",
+      "estado": "OK",
+      "detalle": "10 secretos leidos",
+      "segundos": 11.85608549999597
+    },
+    {
+      "nombre": "Suite de pruebas automatizadas (pytest)",
+      "estado": "OK",
+      "detalle": "52 passed in 29.29s",
+      "segundos": 37.399086400007945
+    },
+    {
+      "nombre": "Ingesta y validacion de datos (Pydantic)",
+      "estado": "OK",
+      "detalle": "8 validas, 2 aisladas",
+      "segundos": 2.0123143999953754
+    },
+    {
+      "nombre": "Pipeline LangGraph con Azure OpenAI (gpt-5-mini)",
+      "estado": "OK",
+      "detalle": "3 activos con gpt-5-mini",
+      "segundos": 45.76452650000283
+    },
+    {
+      "nombre": "Azure Blob Storage (guardado y lectura de verificacion)",
+      "estado": "OK",
+      "detalle": "activos/2026-10-21-demo-mixto-2026/paquete-distribucion-borrador.json",
+      "segundos": 0.7304982000059681
+    },
+    {
+      "nombre": "Base de datos (PostgreSQL en Azure)",
+      "estado": "OK",
+      "detalle": "PostgreSQL (Azure)",
+      "segundos": 3.290048499999102
+    },
+    {
+      "nombre": "API desplegada: health, inicio y Swagger",
+      "estado": "OK",
+      "detalle": "https://communitylab-api.ambitioussea-bdbb1302.westus.azurecontainerapps.io",
+      "segundos": 0.5055686000123387
+    },
+    {
+      "nombre": "Webhook de n8n: seguridad, procesamiento e idempotencia",
+      "estado": "OK",
+      "detalle": "401 + procesado + idempotencia",
+      "segundos": 42.69298519998847
+    },
+    {
+      "nombre": "Panel Streamlit desplegado",
+      "estado": "OK",
+      "detalle": "https://communitylab-panel.ambitioussea-bdbb1302.westus.azurecontainerapps.io",
+      "segundos": 0.3872847000020556
+    },
+    {
+      "nombre": "Agente de Azure AI Foundry",
+      "estado": "OK",
+      "detalle": "agente responde",
+      "segundos": 13.060353000008035
+    }
+  ],
+  "ok": true
+}
