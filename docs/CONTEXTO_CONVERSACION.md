@@ -6,8 +6,8 @@ Resumen de todo lo hecho y decidido hasta el 2026-10-21, para retomar el trabajo
 ## 1. Entorno general
 
 - Proyecto local: `E:\Proyectos\CommunityLab Azure Hub` (Windows, PyCharm, PowerShell, venv en `.venv`, Python 3.11).
-- Suscripción Azure: `59405053-cc51-45e7-9fd9-fb13ca8a435b`. Grupo de recursos: `foundry-fabian`. Región: `westus`.
-- Usuario Azure: `nelson452025_outlook.es#EXT#@nelson452025outlook.onmicrosoft.com` (sesión con `az login`).
+- Suscripción Azure: `<ID_DE_SUSCRIPCION>`. Grupo de recursos: `foundry-fabian`. Región: `westus`.
+- Usuario Azure: `<tu-usuario-de-azure>` (sesión con `az login`).
 - Idioma de trabajo: español.
 
 ## 2. Recursos de Azure
@@ -22,9 +22,9 @@ Resumen de todo lo hecho y decidido hasta el 2026-10-21, para retomar el trabajo
 | PostgreSQL Flexible | `communitylab-pg-fabian`, base `communitylab` | Burstable B1ms, tablas `communitylab_interacciones` y `communitylab_paquetes` |
 | Container Registry | `communitylabfabianacr` | Imagen `communitylab` |
 | Container Apps Env | `communitylab-env` (logs en `communitylab-logs`) | |
-| Container App API | `communitylab-api` (FastAPI :8000) | https://communitylab-api.ambitioussea-bdbb1302.westus.azurecontainerapps.io |
-| Container App panel | `communitylab-panel` (Streamlit :8501) | https://communitylab-panel.ambitioussea-bdbb1302.westus.azurecontainerapps.io |
-| Presupuesto | `communitylab-60usd` | 60 USD/mes, alertas al 50/80/100 % a `nelson452025@outlook.es` |
+| Container App API | `communitylab-api` (FastAPI :8000) | `https://communitylab-api.<dominio-del-entorno>.westus.azurecontainerapps.io` |
+| Container App panel | `communitylab-panel` (Streamlit :8501) | `https://communitylab-panel.<dominio-del-entorno>.westus.azurecontainerapps.io` |
+| Presupuesto | `communitylab-60usd` | 60 USD/mes, alertas al 50/80/100 % por correo |
 
 Secretos en Key Vault: `communitylab-azure-openai-key`, `...-endpoint`, `...-deployment`, `communitylab-storage-connection-string`,
 `communitylab-webhook-secret`, `communitylab-db-conn`, `communitylab-db-user`, `communitylab-db-password`,

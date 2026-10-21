@@ -39,8 +39,8 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(RAIZ / ".env")
 
-URL_API_AZURE = "https://communitylab-api.ambitioussea-bdbb1302.westus.azurecontainerapps.io"
-URL_PANEL_AZURE = "https://communitylab-panel.ambitioussea-bdbb1302.westus.azurecontainerapps.io"
+URL_API_AZURE = os.getenv("COMMUNITYLAB_API_URL", "")
+URL_PANEL_AZURE = os.getenv("COMMUNITYLAB_PANEL_URL", "")
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -315,6 +315,11 @@ def main() -> int:
         url_api=(args.url_api or ("http://localhost:8000" if args.local else URL_API_AZURE)).rstrip("/"),
         url_panel=(args.url_panel or ("http://localhost:8501" if args.local else URL_PANEL_AZURE)).rstrip("/"),
     )
+
+    if not ctx.url_api or not ctx.url_panel:
+        print("Faltan las URL de la API y del panel. Define COMMUNITYLAB_API_URL y COMMUNITYLAB_PANEL_URL "
+              "en tu .env, pasa --url-api y --url-panel, o usa --local.")
+        return 2
 
     pasos = [
         ("Secretos en Azure Key Vault", paso_secretos, False),

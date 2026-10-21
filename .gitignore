@@ -37,6 +37,7 @@ htmlcov/
 # Salidas, logs y archivos temporales
 output/
 *.log
+data/reporte_verificacion.json
 .streamlit/secrets.toml
 
 # Archivos del sistema operativo

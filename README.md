@@ -333,8 +333,10 @@ Todo el proyecto corre en el grupo de recursos `foundry-fabian` (región `westus
 
 #### URLs públicas
 
-* **API:** https://communitylab-api.ambitioussea-bdbb1302.westus.azurecontainerapps.io (`/` inicio, `/docs` Swagger, `/health`, `POST /api/webhooks/linkedin`)
-* **Panel:** https://communitylab-panel.ambitioussea-bdbb1302.westus.azurecontainerapps.io
+* **API:** `https://communitylab-api.<dominio-del-entorno>.westus.azurecontainerapps.io` (`/` inicio, `/docs` Swagger, `/health`, `POST /api/webhooks/linkedin`)
+* **Panel:** `https://communitylab-panel.<dominio-del-entorno>.westus.azurecontainerapps.io`
+
+El dominio del entorno lo imprime `scripts/azure_deploy.ps1` al terminar. Para `tests/verificacion_completa.py`, guarda las URL en tu `.env` como `COMMUNITYLAB_API_URL` y `COMMUNITYLAB_PANEL_URL`.
 
 En el portal de Azure están en **Container Apps** (no en *App Services*), dentro del grupo `foundry-fabian`. Allí tienes *Información general* (URL), *Secuencia de registros* (logs en vivo), *Revisiones y réplicas* y *Escalado*.
 
