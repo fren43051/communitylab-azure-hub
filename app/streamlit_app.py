@@ -18,11 +18,18 @@ import json
 import streamlit as st
 
 from app import auth, estilos
+from src.ingestion.adaptador import adaptar_payload, normalizar_entrada
 from src.ingestion.loader import cargar_json
 from src.ingestion.models import LoteInteraccionesCrudo
 from src.ingestion.validador import validar_lote_crudo
 from src.graph.build_graph import construir_grafo
-from src.storage.revision import aplicar_decision_revision, persistir_decision_en_storage
+from src.graph.foundry_agent import FoundryAgentClient, limpiar_citas
+from src.integraciones.n8n import resultado_desde_paquete
+from src.knowledge.memoria_agente import recuperar_memorias
+from src.storage.azure_storage import leer_paquete_de_storage, listar_borradores
+from src.storage.revision import (
+    aplicar_decision_revision, persistir_decision_en_storage, registrar_aprendizaje,
+)
 
 st.set_page_config(
     page_title="CommunityLab · Panel de curaduría",
@@ -77,10 +84,28 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.markdown("#### 1 · Cargar lote")
+    st.markdown("#### 1 · Carga manual")
+    st.caption("Para demos y pruebas puntuales. La entrada automática la hace n8n.")
     archivo = st.file_uploader("Archivo JSON", type=["json"])
     demo_seleccionado = st.selectbox("Demo del jurado", list(DEMOS))
     cargar_demo = st.button("Cargar demo")
+
+    st.divider()
+    st.markdown("#### 2 · Bandeja de revisión")
+    st.caption("Borradores que n8n y la API procesaron solos y dejaron en Azure, pendientes de decisión humana.")
+    buscar_borradores = st.button("📥 Buscar borradores en Azure", use_container_width=True)
+    cargar_borrador = False
+    ruta_borrador = None
+    borradores_disponibles = st.session_state.get("borradores", [])
+    if borradores_disponibles:
+        etiquetas_borradores = {
+            b["ruta"]: f"{b['periodo']} · {b['fecha']:%d/%m %H:%M} · {b['estado']}"
+            for b in borradores_disponibles
+        }
+        ruta_borrador = st.selectbox("Borradores", list(etiquetas_borradores), format_func=etiquetas_borradores.get)
+        cargar_borrador = st.button("Cargar para revisión", type="primary", use_container_width=True)
+    if st.session_state.get("borradores_msg"):
+        st.caption(st.session_state["borradores_msg"])
 
     st.divider()
     st.markdown("#### Identidad del curador")
@@ -94,6 +119,7 @@ with st.sidebar:
 def _limpiar_resultado() -> None:
     st.session_state.pop("resultado", None)
     st.session_state.pop("decision_aplicada", None)
+    st.session_state.pop("aviso_n8n", None)
     for clave in ("titulo_li", "copy_li", "titular_nl", "resumen_nl", "tema_faq", "origen_faq"):
         st.session_state.pop(clave, None)
 
@@ -104,7 +130,9 @@ if archivo is not None:
     firma_archivo = f"{archivo.name}:{archivo.size}"
     if st.session_state.get("firma_archivo") != firma_archivo:
         try:
-            crudo = LoteInteraccionesCrudo(**json.load(archivo))
+            crudo = LoteInteraccionesCrudo.model_validate(
+                adaptar_payload(normalizar_entrada(json.load(archivo)))
+            )
             st.session_state["lote"] = validar_lote_crudo(crudo)
             st.session_state["firma_archivo"] = firma_archivo
             _limpiar_resultado()
@@ -121,6 +149,30 @@ if cargar_demo:
     except Exception as exc:
         st.sidebar.error(f"No se pudo cargar la demo: {exc}")
 
+if buscar_borradores:
+    with st.spinner("Buscando borradores en Azure Blob Storage..."):
+        lista_borradores, error_borradores = listar_borradores()
+    st.session_state["borradores"] = lista_borradores
+    if error_borradores:
+        st.session_state["borradores_msg"] = f"⚠️ No se pudo leer Azure: {error_borradores}"
+    elif not lista_borradores:
+        st.session_state["borradores_msg"] = "No hay borradores guardados todavía."
+    else:
+        st.session_state["borradores_msg"] = f"{len(lista_borradores)} borrador(es) encontrados."
+    st.rerun()
+
+if cargar_borrador and ruta_borrador:
+    try:
+        with st.spinner("Descargando el borrador..."):
+            paquete_recibido = leer_paquete_de_storage(ruta_borrador)
+        periodo_recibido = next(b["periodo"] for b in borradores_disponibles if b["ruta"] == ruta_borrador)
+        _limpiar_resultado()
+        st.session_state["resultado"] = resultado_desde_paquete(paquete_recibido, periodo_recibido)
+        st.session_state["aviso_n8n"] = f"Borrador «{periodo_recibido}» recibido desde Azure. Revísalo y decide abajo."
+        st.rerun()
+    except Exception as exc:
+        st.sidebar.error(f"No se pudo cargar el borrador: {exc}")
+
 lote_validado, rechazados = st.session_state.get("lote", (None, []))
 resultado_actual = st.session_state.get("resultado")
 decidido = "decision_aplicada" in st.session_state
@@ -134,9 +186,14 @@ if decidido:
     guardado_ok = _decision == "aprobado" and (_storage or {}).get("status") == "guardado_con_exito"
     resultado_final = "ok" if guardado_ok else "error"
 estilos.pasos(paso, resultado_final)
+if st.session_state.get("aviso_n8n"):
+    st.success(st.session_state["aviso_n8n"])
 
 if lote_validado is None:
-    st.info("Sube un archivo JSON o pulsa **Cargar demo** en la barra lateral para empezar.")
+    st.info(
+        "Revisa lo que n8n ya procesó con **Buscar borradores en Azure**, o sube un archivo JSON / pulsa "
+        "**Cargar demo** en la barra lateral para una carga manual."
+    )
 
 # ------------------------------------------------------------------ lote cargado
 if lote_validado:
@@ -155,13 +212,26 @@ if lote_validado:
     with st.expander("Ver interacciones del lote", expanded=resultado_actual is None):
         st.dataframe([i.model_dump() for i in lote_validado.interacciones], use_container_width=True)
 
-    if st.button("⚡ Procesar y generar activos", type="primary"):
+    sin_validas = not lote_validado.interacciones
+    if sin_validas:
+        st.warning(
+            "Ninguna interacción del archivo pasó la validación (por ejemplo, texto vacío o campos no "
+            "reconocidos). Revisa el detalle de «registros aislados» arriba y sube un archivo con los "
+            "campos `autor`/`texto` (o `authorName`/`comment`)."
+        )
+
+    procesar = st.button(
+        "⚡ Procesar y generar activos", type="primary", use_container_width=True, disabled=sin_validas,
+    )
+
+    if procesar:
         try:
             with st.spinner("Analizando interacciones y generando activos..."):
                 grafo = construir_grafo()
                 estado_inicial = {
                     "lote": lote_validado, "rechazados": rechazados, "analisis": [],
                     "activos_generados": [], "paquete_final": None, "storage_resultado": None,
+                    "curador": nombre_revisor or st.session_state.get("usuario"),
                 }
                 resultado = grafo.invoke(estado_inicial)
             _limpiar_resultado()
@@ -244,7 +314,10 @@ if "resultado" in st.session_state:
         if filas:
             st.dataframe(filas, use_container_width=True, hide_index=True)
         else:
-            st.info("No hay interacciones analizadas.")
+            st.info(
+                "Este paquete no incluye el análisis por interacción. Los borradores generados antes de esta "
+                "versión solo guardaban el resumen; vuelve a procesar el lote para ver el detalle."
+            )
 
     with tab_storage:
         st.json(resultado["storage_resultado"])
@@ -293,6 +366,11 @@ if "resultado" in st.session_state:
                 )
                 st.session_state["resultado"]["paquete_final"] = paquete_actualizado
                 st.session_state["resultado"]["storage_resultado"] = resultado_storage
+                with st.spinner("Enseñando al agente lo aprobado..."):
+                    st.session_state["aprendizaje"] = registrar_aprendizaje(
+                        paquete_actualizado, st.session_state["resultado"]["lote"].periodo_referencia,
+                        "aprobado", nombre_revisor, comentarios_revision or None,
+                    )
                 st.session_state["decision_aplicada"] = ("aprobado", resultado_storage)
                 st.rerun()
 
@@ -314,6 +392,11 @@ if "resultado" in st.session_state:
                 )
                 st.session_state["resultado"]["paquete_final"] = paquete_actualizado
                 st.session_state["resultado"]["storage_resultado"] = resultado_storage
+                with st.spinner("Guardando el motivo en la memoria del agente..."):
+                    st.session_state["aprendizaje"] = registrar_aprendizaje(
+                        paquete_actualizado, st.session_state["resultado"]["lote"].periodo_referencia,
+                        "rechazado", nombre_revisor, comentarios_revision or None,
+                    )
                 st.session_state["decision_aplicada"] = ("rechazado", resultado_storage)
                 st.rerun()
 
@@ -326,5 +409,90 @@ if "resultado" in st.session_state:
         else:
             st.error(f"Paquete rechazado por {nombre_revisor}. Vuelve a generar los activos si es necesario.")
         st.json(resultado_storage)
+        aprendizaje = st.session_state.get("aprendizaje")
+        if aprendizaje:
+            kb, mem = aprendizaje["base_conocimiento"], aprendizaje["memoria"]
+            st.caption(
+                f"🧠 Aprendizaje del agente · Base de conocimiento: **{kb.get('status')}** "
+                f"({kb.get('documentos', 0)} doc.) · Memoria: **{mem.get('status')}**"
+            )
+            n8n_res = aprendizaje.get("n8n", {})
+            if n8n_res.get("status") == "enviado":
+                st.caption("🔗 n8n recibió la decisión (callback enviado).")
+            elif n8n_res.get("status") == "error":
+                st.warning(f"No se pudo avisar a n8n: {n8n_res.get('detalle')}. La decisión sí quedó guardada.")
+            if kb.get("status") == "error" or mem.get("status") == "error":
+                st.warning("El agente no pudo aprender esta decisión (revisa permisos en Azure). La decisión sí quedó guardada.")
+
+
+# ------------------------------------------------------------------ asistente (agente de Foundry)
+def _preguntar_al_agente(mensaje: str) -> str:
+    curador = nombre_revisor or st.session_state.get("usuario")
+    memorias = recuperar_memorias(curador, mensaje, max_items=4)
+    prefijo = (
+        "Preferencias previas del curador:\n- " + "\n- ".join(memorias) + "\n\n" if memorias else ""
+    )
+    with FoundryAgentClient() as cliente:
+        cliente.conversacion_id = st.session_state.get("agente_conversacion")
+        texto = cliente.preguntar(prefijo + mensaje)
+        st.session_state["agente_conversacion"] = cliente.conversacion_id
+    return limpiar_citas(texto)
+
+
+def _enviar_al_agente(mensaje: str, visible: str | None = None) -> None:
+    historial = st.session_state.setdefault("chat_agente", [])
+    historial.append(("user", visible or mensaje))
+    try:
+        with st.spinner("El agente está consultando su base de conocimiento y su memoria..."):
+            historial.append(("assistant", _preguntar_al_agente(mensaje)))
+    except Exception as exc:
+        historial.append(("assistant", f"⚠️ No pude consultar al agente: {exc}"))
+
+
+estilos.seccion("💬 Asistente de curaduría (agente de Foundry)")
+st.caption(
+    "Usa la base de conocimiento, la memoria del curador, la búsqueda web y el intérprete de código del agente. "
+    "Cada pregunta consume créditos de Azure."
+)
+
+acciones = {}
+if resultado_actual:
+    _paquete = st.session_state["resultado"]["paquete_final"]
+    _activos = _paquete.activos_distribucion_generados
+    if _activos.post_linkedin:
+        _post = _activos.post_linkedin
+        _texto_post = f"{_post.titulo}\n{_post.cuerpo}"
+        acciones["✂️ Reescribir el post más corto"] = (
+            f"Reescribe este post de LinkedIn más corto y directo, manteniendo los hechos:\n\n{_texto_post}"
+        )
+        acciones["🔎 ¿Ya publicamos algo parecido?"] = (
+            "Usa tu base de conocimiento: ¿ya publicamos algo parecido a este contenido? "
+            f"Responde con lo que encuentres y dime si no hay respaldo.\n\n{_texto_post}"
+        )
+        acciones["🌐 Verificar datos actuales (web)"] = (
+            f"Usa la búsqueda web para verificar los datos mencionados en este post y señala lo que no sea verificable:\n\n{_texto_post}"
+        )
+    acciones["📊 Temas que se repiten"] = (
+        "Usa tu base de conocimiento y tu memoria: ¿qué temas se repiten en lo ya publicado y en las decisiones "
+        f"del curador? Sugiere 3 ideas nuevas. Resumen del lote actual: {_paquete.resumen_comunidad.temas_principales}"
+    )
+else:
+    acciones["📚 ¿Qué sabes de la comunidad?"] = (
+        "Usa tu base de conocimiento: resume en pocas líneas qué temas y casos aprobados contiene."
+    )
+
+columnas_acciones = st.columns(len(acciones))
+for columna, (etiqueta, prompt) in zip(columnas_acciones, acciones.items()):
+    if columna.button(etiqueta, use_container_width=True):
+        _enviar_al_agente(prompt, visible=etiqueta)
+
+for rol, contenido in st.session_state.get("chat_agente", []):
+    with st.chat_message(rol):
+        st.markdown(contenido)
+
+pregunta = st.chat_input("Pregunta al agente: «¿ya hablamos de LangGraph?», «reescribe con tono más cercano»...")
+if pregunta:
+    _enviar_al_agente(pregunta)
+    st.rerun()
 
 estilos.pie()

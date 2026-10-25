@@ -118,7 +118,7 @@ al análisis estricto necesitan un `texto` no vacío.
 
 ### 3.1 Dependencias
 
-Agregadas a `requirements.txt`:
+Agregadas a `../requirements.txt`:
 
 ```txt
 fastapi>=0.115.0
@@ -133,7 +133,7 @@ pip install -r requirements.txt
 
 ### 3.2 Variables de entorno
 
-En `.env.example`:
+En `../.env.example`:
 
 ```env
 # --- Webhooks ---
@@ -141,7 +141,7 @@ WEBHOOK_SECRET=cambia-esta-clave-por-una-segura
 WEBHOOK_MAX_ITEMS=100
 ```
 
-En el `.env` local se usa una clave real, larga y privada. El archivo `.env`
+En el `../.env` local se usa una clave real, larga y privada. El archivo `.env`
 ya está excluido por `.gitignore` y no debe subirse al repositorio.
 
 ### 3.3 Estructura creada
@@ -158,7 +158,7 @@ almacenamiento o Streamlit porque el endpoint reutiliza esas piezas.
 
 ## 4. API HTTP (implementada)
 
-### 4.1 `api/webhooks.py`
+### 4.1 `../api/webhooks.py`
 
 ```python
 import hmac
@@ -276,7 +276,7 @@ def recibir_datos_linkedin(
 > de logging por el sistema de logs del despliegue. No se deben registrar
 > tokens, secretos ni respuestas que contengan datos privados.
 
-### 4.2 `api/main.py`
+### 4.2 `../api/main.py`
 
 ```python
 from fastapi import FastAPI
@@ -299,7 +299,7 @@ def health_check() -> dict:
     }
 ```
 
-### 4.3 `api/__init__.py`
+### 4.3 `../api/__init__.py`
 
 Vacío.
 

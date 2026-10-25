@@ -35,6 +35,43 @@ def hash_payload(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonico.encode("utf-8")).hexdigest()
 
 
+def normalizar_entrada(datos: Any) -> dict[str, Any]:
+    """
+    Acepta los formatos que puede subir una persona y devuelve un dict de lote:
+    - objeto de lote (`origen_comunidad`, `periodo_referencia`, `interacciones`),
+    - lista de interacciones,
+    - lista de casos etiquetados `{"input": {...}, "expected_*": ...}` (dataset de validacion).
+    Si faltan origen o periodo se infieren de la primera interaccion.
+    """
+    if isinstance(datos, dict):
+        return datos
+    if not isinstance(datos, list):
+        raise ValueError("El JSON debe ser un objeto de lote o una lista de interacciones")
+
+    interacciones = [
+        caso["input"] if isinstance(caso, dict) and isinstance(caso.get("input"), dict) else caso
+        for caso in datos
+    ]
+    primera = next((i for i in interacciones if isinstance(i, dict)), {})
+    meta = primera.get("metadata_origen") if isinstance(primera.get("metadata_origen"), dict) else {}
+    fecha = str(meta.get("fecha") or primera.get("createdAt") or "")[:10]
+    es_linkedin = "authorName" in primera or "comment" in primera
+    return {
+        "origen_comunidad": meta.get("plataforma") or ("linkedin" if es_linkedin else "Desconocido"),
+        "periodo_referencia": fecha or "Sin_Periodo",
+        "interacciones": interacciones,
+    }
+
+
+def _primero(item: dict[str, Any], *claves: str) -> Any:
+    """Devuelve el primer valor no vacio entre los alias de un campo."""
+    for clave in claves:
+        valor = item.get(clave)
+        if valor not in (None, ""):
+            return valor
+    return None
+
+
 def adaptar_payload(payload_crudo: dict[str, Any]) -> dict[str, Any]:
     """Devuelve una copia del payload lista para `LoteInteraccionesCrudo`."""
     payload = copy.deepcopy(payload_crudo)
@@ -47,6 +84,7 @@ def adaptar_payload(payload_crudo: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(item, dict):
             interacciones.append(item)  # se rechazara en la validacion de Pydantic
             continue
+        # Acepta tambien el formato de eventos de LinkedIn/n8n (authorName, comment, createdAt).
         id_msg = str(item.get("id") or f"msg_{posicion:03d}")
         tipo = item.get("tipo") or "sin_clasificar"
         if tipo not in TIPOS_VALIDOS:
@@ -54,14 +92,14 @@ def adaptar_payload(payload_crudo: dict[str, Any]) -> dict[str, Any]:
         meta = item.get("metadata_origen") if isinstance(item.get("metadata_origen"), dict) else {}
         interacciones.append({
             "id": id_msg,
-            "autor": item.get("autor") or "Anonimo",
+            "autor": _primero(item, "autor", "authorName", "author") or "Anonimo",
             "canal": item.get("canal") or "sin_canal",
             "tipo": tipo,
-            "texto": item.get("texto") or "",
+            "texto": _primero(item, "texto", "comment", "text", "message") or "",
             "metadata_origen": {
                 "plataforma": meta.get("plataforma") or plataforma,
                 "identificador_original": meta.get("identificador_original") or f"autogenerado_{id_msg}",
-                "fecha": meta.get("fecha") or fecha_iso,
+                "fecha": meta.get("fecha") or _primero(item, "createdAt", "fecha") or fecha_iso,
             },
         })
 

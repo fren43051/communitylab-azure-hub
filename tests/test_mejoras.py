@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from api import webhooks
 from api.main import app
 from src.config.logging_utils import FormatoJSON, sanitizar
-from src.ingestion.adaptador import adaptar_payload, hash_payload
+from src.ingestion.adaptador import adaptar_payload, hash_payload, normalizar_entrada
 from src.ingestion.models import (
     ActivosDistribucion, LoteInteraccionesCrudo, PaqueteDistribucion, PuntuacionRelevancia,
     ResumenComunidad,
@@ -147,3 +147,43 @@ def test_dataset_de_validacion_tiene_cuotas_esperadas():
     for d in datos:
         cuentas[d["expected_enrutamiento"]] = cuentas.get(d["expected_enrutamiento"], 0) + 1
     assert cuentas == {"Logro": 24, "Duda": 26, "Dificultad": 25}
+
+
+def test_dataset_de_validacion_se_carga_completo_como_lote():
+    """El JSON de 75 casos etiquetados (lista con `input`) entra entero, sin envolverlo a mano."""
+    datos = json.loads((RAIZ / "data" / "validation_ground_truth.json").read_text(encoding="utf-8"))
+    lote = LoteInteraccionesCrudo.model_validate(adaptar_payload(normalizar_entrada(datos)))
+    validos, rechazados = validar_lote_crudo(lote)
+    assert len(validos.interacciones) == 75
+    assert rechazados == []
+    assert validos.origen_comunidad == "Discord"
+    assert validos.periodo_referencia == "2026-09-21"
+    assert {i.tipo for i in validos.interacciones} == {"otro"}
+
+
+def test_lote_en_formato_linkedin_se_valida_y_se_puede_enviar_a_n8n():
+    """Eventos {id, authorName, comment, createdAt} (formato del lote de n8n) no deben quedar vacios."""
+    from src.integraciones.n8n import lote_a_eventos
+
+    eventos = [
+        {"id": "prueba-001", "authorName": "Camila", "comment": "Consegui mi primer trabajo gracias a la comunidad.",
+         "createdAt": "2026-10-24T08:00:00Z"},
+        {"id": "prueba-002", "authorName": "Diego", "comment": "Como conecto LangGraph con identidad administrada?",
+         "createdAt": "2026-10-24T08:05:00Z"},
+    ]
+    lote = LoteInteraccionesCrudo.model_validate(adaptar_payload(normalizar_entrada(eventos)))
+    validos, rechazados = validar_lote_crudo(lote)
+    assert len(validos.interacciones) == 2
+    assert rechazados == []
+    assert validos.origen_comunidad == "linkedin"
+    assert validos.periodo_referencia == "2026-10-24"
+    assert validos.interacciones[0].autor == "Camila"
+    assert [e["comment"] for e in lote_a_eventos(validos)] == [e["comment"] for e in eventos]
+
+
+def test_normalizar_entrada_acepta_lista_de_interacciones_y_rechaza_otros_tipos():
+    lista = [{"autor": "Ana", "canal": "#x", "texto": "Hola comunidad"}]
+    assert normalizar_entrada(lista)["interacciones"] == lista
+    assert normalizar_entrada(PAYLOAD_PLANO) is PAYLOAD_PLANO
+    with pytest.raises(ValueError):
+        normalizar_entrada("texto suelto")

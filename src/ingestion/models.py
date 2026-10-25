@@ -191,6 +191,10 @@ class PaqueteDistribucion(BaseModel):
     status: Literal["exito", "error"]
     fecha_generacion: datetime = Field(default_factory=default_fecha_generacion)
     resumen_comunidad: ResumenComunidad
+    analisis_por_interaccion: list[AnalisisInteraccion] = Field(
+        default_factory=list,
+        description="Analisis de cada mensaje; permite al panel mostrarlo al recibir un paquete de n8n/Azure",
+    )
     activos_distribucion_generados: ActivosDistribucion
     control_revision_humana: HumanReviewControl = Field(default_factory=HumanReviewControl)
     almacenamiento_azure: Optional[AlmacenamientoAzure] = None

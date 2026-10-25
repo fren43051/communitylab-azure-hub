@@ -43,6 +43,9 @@ SECRETS_EN_VAULT = {
     "DB_CONNECTION_STRING": "communitylab-db-conn",
     "DB_USER": "communitylab-db-user",
     "DB_PASSWORD": "communitylab-db-password",
+    "N8N_APPROVAL_WEBHOOK_URL": "communitylab-n8n-approval-webhook",
+    "N8N_CALLBACK_SECRET": "communitylab-n8n-callback-secret",
+    "N8N_INGEST_WEBHOOK_URL": "communitylab-n8n-ingest-webhook",
 }
 
 DEFAULT_CACHE_TTL_SEGUNDOS = 300.0

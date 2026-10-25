@@ -1,0 +1,50 @@
+[
+  {
+    "id": "li-sim-001",
+    "authorName": "Camila Ortiz",
+    "comment": "Gracias a la mentoría del programa conseguí mi primer empleo como ingeniera de datos. El proyecto con LangGraph fue lo que más llamó la atención en la entrevista.",
+    "createdAt": "2026-10-20T14:05:00Z"
+  },
+  {
+    "id": "li-sim-002",
+    "authorName": "Andrés Molina",
+    "comment": "¿Alguien sabe cómo manejar el estado condicional en LangGraph cuando un nodo falla? Me sale un error al compilar el grafo.",
+    "createdAt": "2026-10-20T16:40:00Z"
+  },
+  {
+    "id": "li-sim-003",
+    "authorName": "Valentina Ruiz",
+    "comment": "Terminé el módulo de Azure y desplegué mi primera API en Container Apps. Me siento muy agradecida con la comunidad por el apoyo.",
+    "createdAt": "2026-10-21T09:15:00Z"
+  },
+  {
+    "id": "li-sim-004",
+    "authorName": "Jorge Castaño",
+    "comment": "La sesión de ayer estuvo muy buena, aunque el audio se cortaba bastante. Sería genial tener las grabaciones disponibles.",
+    "createdAt": "2026-10-21T11:30:00Z"
+  },
+  {
+    "id": "li-sim-005",
+    "authorName": "Mariana Peña",
+    "comment": "¿Cómo se conecta n8n con una API en Azure? Lo estoy probando en Docker local y no tengo claro dónde poner el secreto del webhook.",
+    "createdAt": "2026-10-22T08:50:00Z"
+  },
+  {
+    "id": "li-sim-006",
+    "authorName": "Sebastián Torres",
+    "comment": "Me ascendieron a analista senior después de aplicar lo aprendido en el bootcamp. Recomiendo mucho el programa.",
+    "createdAt": "2026-10-22T13:20:00Z"
+  },
+  {
+    "id": "li-sim-007",
+    "authorName": "Laura Gómez",
+    "comment": "Nos gustaría ver más contenido sobre evaluación de modelos de lenguaje y cómo medir la calidad de las respuestas.",
+    "createdAt": "2026-10-23T10:00:00Z"
+  },
+  {
+    "id": "li-sim-008",
+    "authorName": "Bot Promo",
+    "comment": "Gana dinero rápido, visita mi enlace",
+    "createdAt": "2026-10-23T12:00:00Z"
+  }
+]

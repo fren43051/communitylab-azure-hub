@@ -18,3 +18,5 @@ class CommunityLabState(TypedDict, total=False):
     activos_generados: Annotated[list[dict], operator.add]
     paquete_final: Optional[PaqueteDistribucion]
     storage_resultado: Optional[dict]
+    db_resultado: Optional[dict]
+    curador: Optional[str]

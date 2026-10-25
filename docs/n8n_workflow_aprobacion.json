@@ -1,0 +1,40 @@
+{
+  "name": "CommunityLab - Callback de aprobación",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "communitylab-aprobacion",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-288, -32],
+      "id": "a1c2e3f4-0001-4a5b-8c9d-000000000001",
+      "name": "Webhook aprobación",
+      "webhookId": "a1c2e3f4-0002-4a5b-8c9d-000000000002"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recibe la decisión del curador (panel Streamlit) y deja el resultado listo para publicar o avisar.\nconst cuerpo = $input.first().json.body ?? $input.first().json;\nconst estado = cuerpo.estado_decision;\nconst activos = cuerpo.paquete?.activos_distribucion_generados ?? {};\nconst post = activos.post_linkedin ?? null;\nconst aprobado = estado === 'aprobado';\n\nreturn [{\n  json: {\n    recibido: true,\n    evento: cuerpo.evento,\n    estado_decision: estado,\n    revisor: cuerpo.revisor,\n    titulo: cuerpo.titulo,\n    comentarios: cuerpo.comentarios ?? null,\n    accion: aprobado ? 'listo_para_publicar' : 'solo_notificar',\n    mensaje: aprobado\n      ? `✅ ${cuerpo.revisor} aprobó «${cuerpo.titulo}». Listo para publicar.`\n      : `❌ ${cuerpo.revisor} rechazó «${cuerpo.titulo}». Motivo: ${cuerpo.comentarios ?? 'sin motivo'}`,\n    post_linkedin: aprobado ? post : null,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-64, -32],
+      "id": "a1c2e3f4-0003-4a5b-8c9d-000000000003",
+      "name": "Preparar aviso o publicación"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook aprobación": {
+      "main": [[{ "node": "Preparar aviso o publicación", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

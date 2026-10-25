@@ -16,6 +16,7 @@ la identidad administrada del proyecto Foundry necesita los roles
 `Search Index Data Reader` y `Search Service Contributor` sobre el servicio de búsqueda.
 """
 import os
+import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -25,6 +26,14 @@ load_dotenv()
 
 ENDPOINT_POR_DEFECTO = "https://foundry-fabian.services.ai.azure.com/api/projects/proj-default"
 AGENTE_POR_DEFECTO = "helpful-agent-g16y9rzhd8"
+
+
+_PATRON_CITAS = re.compile(r"\u3010[^\u3011]*\u3011")
+
+
+def limpiar_citas(texto: str) -> str:
+    """Quita las marcas de cita del agente (por ejemplo 【7:0†source】), que rompen consolas cp1252."""
+    return _PATRON_CITAS.sub("", texto or "").strip()
 
 
 def _crear_credencial():
@@ -71,6 +80,14 @@ class FoundryAgentClient:
         self._proyecto = None
         self._openai = None
         self._conversation_id = None
+
+    @property
+    def conversacion_id(self) -> Optional[str]:
+        return self._conversation_id
+
+    @conversacion_id.setter
+    def conversacion_id(self, valor: Optional[str]) -> None:
+        self._conversation_id = valor
 
     def nueva_conversacion(self) -> str:
         self._conversation_id = self._openai.conversations.create().id

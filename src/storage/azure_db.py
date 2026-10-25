@@ -133,16 +133,19 @@ def guardar_interacciones(interacciones: list) -> int:
 
     filas = []
     for item in interacciones:
-        data = item.model_dump() if hasattr(item, "model_dump") else dict(item)
+        data = item.model_dump(mode="json") if hasattr(item, "model_dump") else dict(item)
+        puntuacion = data.get("puntuacion_relevancia") or 0.0
+        if isinstance(puntuacion, dict):
+            puntuacion = puntuacion.get("total", 0.0)
         filas.append((
-            str(data.get("id")),
-            str(data.get("autor") or ""),
-            str(data.get("canal") or ""),
-            str(data.get("tipo") or ""),
+            str(data.get("id"))[:100],
+            str(data.get("autor") or "")[:255],
+            str(data.get("canal") or "")[:100],
+            str(data.get("tipo") or "")[:100],
             str(data.get("texto") or ""),
-            str(data.get("sentimiento") or ""),
-            float(data.get("puntuacion_relevancia") or 0.0),
-            json.dumps(data, ensure_ascii=False),
+            str(data.get("sentimiento") or "")[:50],
+            float(puntuacion),
+            json.dumps(data, ensure_ascii=False, default=str),
         ))
 
     with _sesion() as conn:
@@ -152,15 +155,30 @@ def guardar_interacciones(interacciones: list) -> int:
         return len(filas)
 
 
-def guardar_paquete_distribucion(paquete, periodo_referencia: str) -> dict[str, Any]:
+def _id_paquete(data: dict, periodo_referencia: str) -> str:
+    """
+    Id estable por lote: periodo + instante de generacion. Asi dos lotes del mismo periodo no se pisan
+    y la decision humana actualiza la misma fila que el borrador. Sin fecha usa el numero de revision.
+    """
+    fecha = str(data.get("fecha_generacion") or "")
+    huella = "".join(c for c in fecha[:19] if c.isdigit())
+    if huella:
+        return f"{periodo_referencia}-{huella}"[:100]
+    control = data.get("control_revision_humana", {})
+    return f"{periodo_referencia}-{control.get('numero_revision', 1)}"[:100]
+
+
+def guardar_paquete_distribucion(
+    paquete, periodo_referencia: str, origen_comunidad: str | None = None,
+) -> dict[str, Any]:
     """Guarda un paquete generado y su estado de revisión en la base de datos."""
     inicializar_tablas()
 
-    data = paquete.model_dump() if hasattr(paquete, "model_dump") else paquete
+    data = paquete.model_dump(mode="json") if hasattr(paquete, "model_dump") else paquete
     resumen = data.get("resumen_comunidad", {})
     control = data.get("control_revision_humana", {})
 
-    id_paquete = f"{periodo_referencia}-{control.get('numero_revision', 1)}"
+    id_paquete = _id_paquete(data, periodo_referencia)
 
     sql = """
     INSERT INTO communitylab_paquetes (
@@ -179,7 +197,7 @@ def guardar_paquete_distribucion(paquete, periodo_referencia: str) -> dict[str, 
     params = (
         id_paquete,
         periodo_referencia,
-        resumen.get("origen_comunidad", "comunidad"),
+        (origen_comunidad or resumen.get("origen_comunidad") or "comunidad")[:100],
         int(resumen.get("total_interacciones_procesadas", 0)),
         int(resumen.get("registros_validos", 0)),
         int(resumen.get("registros_rechazados", 0)),
@@ -188,7 +206,7 @@ def guardar_paquete_distribucion(paquete, periodo_referencia: str) -> dict[str, 
         str(control.get("revisor") or ""),
         str(control.get("fecha_decision") or ""),
         str(control.get("comentarios") or ""),
-        json.dumps(data, ensure_ascii=False, indent=2),
+        json.dumps(data, ensure_ascii=False, indent=2, default=str),
     )
 
     with _sesion() as conn:
@@ -201,6 +219,25 @@ def guardar_paquete_distribucion(paquete, periodo_referencia: str) -> dict[str, 
         "id_paquete": id_paquete,
         "base_de_datos": "Azure CommunityLab Database",
     }
+
+
+def persistir_en_db(
+    paquete, periodo_referencia: str, origen_comunidad: str | None = None, con_interacciones: bool = True,
+) -> dict[str, Any]:
+    """
+    Guarda el paquete (y opcionalmente el analisis de cada interaccion) sin lanzar excepciones:
+    si la base falla, el procesamiento no se pierde (el paquete ya esta en Blob Storage) y el error
+    queda en el log y en el resultado devuelto.
+    """
+    try:
+        interacciones = 0
+        if con_interacciones:
+            interacciones = guardar_interacciones(list(getattr(paquete, "analisis_por_interaccion", []) or []))
+        resultado = guardar_paquete_distribucion(paquete, periodo_referencia, origen_comunidad)
+        return {**resultado, "interacciones_guardadas": interacciones}
+    except Exception as error:
+        logger.error(f"No se pudo guardar en la base de datos: {error}")
+        return {"status": "error_db", "detalle_error": str(error)[:300]}
 
 
 def consultar_estadisticas_db() -> dict[str, Any]:

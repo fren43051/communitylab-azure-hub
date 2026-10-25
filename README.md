@@ -263,6 +263,16 @@ python scripts/foundry_agent_chat.py "Hola"      # chat de consola
 * Nota: el agente aplica sus propias instrucciones; para el pipeline JSON de LangGraph, `LLM_PROVIDER=azure` sigue siendo la opción más estricta.
 * Las instrucciones del agente viven en `src/prompts/foundry_agent_instructions.md`. Para publicarlas como nueva versión en Foundry (conservando herramientas, conocimiento y memoria): `python scripts/foundry_agent_actualizar.py` (`--dry-run` para solo comprobar).
 
+#### Memoria y base de conocimiento del agente (aprendizaje continuo)
+
+* **Generación con contexto:** al crear posts, newsletter y FAQ, el pipeline busca en la base de conocimiento (búsqueda híbrida texto + vector sobre Azure AI Search) y en la memoria del curador, y añade ese contexto al prompt (`src/knowledge/`).
+* **Ciclo de aprendizaje:** al aprobar en el panel, el contenido se indexa en la base de conocimiento; cada decisión (aprobada o rechazada, con su motivo) se guarda en la memoria del curador (`scope` = `curador-<alias>`). Si Azure falla, la decisión igual queda guardada y el panel avisa.
+* **Chat en el panel:** sección «Asistente de curaduría» con acciones rápidas (reescribir, ¿ya publicamos algo parecido?, verificar datos con la web, temas que se repiten). Conserva el hilo de conversación y consume créditos de Azure en cada pregunta.
+* **Cargar documentación:** `python scripts/foundry_kb_sembrar.py` (`--dry-run` para solo contar) indexa el README, `docs/` y las instrucciones del agente. Es idempotente.
+* **Variables opcionales:** `KB_ENABLED=false` y `MEMORY_ENABLED=false` las desactivan (las pruebas las desactivan). La memoria puede tardar unos 10–30 s en ser consultable tras guardarse.
+* **Permisos en Azure (Container Apps):** la identidad administrada necesita `Foundry User` (antes llamado `Azure AI User`) sobre el proyecto Foundry (`scripts/azure_deploy.ps1` ya asigna estos roles y avisa si alguno falla), `Search Index Data Contributor` sobre `proj-default-srch-32y7` y `Cognitive Services OpenAI User` sobre la cuenta `foundry-fabian` (embeddings). En local basta `az login`.
+* **Seguridad:** el contexto recuperado se marca como material de referencia, no como instrucciones. Cuida el gasto de AI Search, embeddings y búsqueda web frente al presupuesto.
+
 ---
 
 ## 💻 Modos de Ejecución
@@ -358,6 +368,59 @@ El script es idempotente: si las apps no existen las crea (0,5 vCPU / 1 GiB, 1�
 ### Webhook de n8n
 
 Apunta el nodo HTTP de n8n a `https://communitylab-api.<dominio>/api/webhooks/linkedin` con la cabecera `X-Webhook-Secret` (valor del secreto `communitylab-webhook-secret` del Vault). Guía completa en `docs/INTEGRACION_WEBHOOK_N8N_LINKEDIN.md`.
+
+**Workflow listo para n8n en Docker local** (`docs/n8n_workflow_communitylab.json`: Webhook ➜ normalizar al contrato ➜ HTTP a la API de Azure, con 3 reintentos y timeout de 150 s). El secreto no va en el JSON: se usa una credencial *Header Auth* llamada `CommunityLab Webhook Secret` (cabecera `X-Webhook-Secret`).
+
+```powershell
+# 1. Credencial con el secreto del Vault (Settings ➜ Credentials ➜ Header Auth, o por CLI) y 2. importar el workflow:
+#    Workflows ➜ Import from file ➜ docs/n8n_workflow_communitylab.json, asignar la credencial y publicar.
+# 3. Probar (el primer lote tarda ~30 s por el LLM):
+$b = '{"id":"demo-1","authorName":"Ana","comment":"Gracias a la sesión conseguí mi primer empleo"}'
+Invoke-RestMethod -Method Post -Uri http://localhost:5678/webhook/linkedin-events -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($b))
+```
+
+Un evento sin texto hace fallar el nodo de normalización (error 500 en n8n), no llega a la API.
+
+**Datos simulados de LinkedIn (sin credenciales reales):** `data/linkedin_simulado.json` contiene 8 comentarios con el formato que entregaría LinkedIn (`id`, `authorName`, `comment`, `createdAt`): logros, dudas técnicas, soporte y un mensaje de spam. Se envían al webhook de n8n con:
+
+```powershell
+python scripts/linkedin_simulado_enviar.py              # los 8 comentarios (~30-60 s por el LLM)
+python scripts/linkedin_simulado_enviar.py --max 3      # solo los 3 primeros
+python scripts/linkedin_simulado_enviar.py --dry-run    # solo muestra qué enviaría
+```
+
+**Los 75 mensajes etiquetados como datos simulados:** `data/validation_ground_truth.json` (75 casos, `val_001` a `val_075`: 24 logros, 26 dudas y 25 dificultades) también se puede enviar por n8n. El script los convierte al formato de LinkedIn y los manda en tandas (cada tanda es una llamada al LLM, así que tarda y consume créditos):
+
+```powershell
+python scripts/linkedin_simulado_enviar.py --fuente validacion --dry-run   # comprueba los 75 sin enviar
+python scripts/linkedin_simulado_enviar.py --fuente validacion             # envía 3 tandas de 25
+python scripts/linkedin_simulado_enviar.py --fuente validacion --tanda 15  # tandas más pequeñas
+```
+
+**Callback tras aprobar o rechazar (Azure ➜ n8n):** al decidir en el panel, `src/integraciones/n8n.py` hace un `POST` con la decisión y el paquete completo al webhook de n8n definido en `N8N_APPROVAL_WEBHOOK_URL` (en Azure, secreto `communitylab-n8n-approval-webhook` del Vault; opcionalmente `communitylab-n8n-callback-secret` se envía como `X-Webhook-Secret`). Sin URL el callback se omite; si n8n falla, la decisión igual queda guardada y el panel avisa. Plantilla receptora: `docs/n8n_workflow_aprobacion.json` (Webhook `/webhook/communitylab-aprobacion` ➜ devuelve `listo_para_publicar` con el post, o `solo_notificar` si se rechazó; añade ahí tu nodo de LinkedIn, Slack o correo).
+
+```powershell
+python scripts/n8n_probar_callback.py     # prueba aprobar y rechazar contra http://localhost:5678 (sin gastar créditos de KB/memoria)
+```
+
+Un n8n en `localhost` no es alcanzable desde las Container Apps: para el panel desplegado necesitas un túnel (ngrok o Cloudflare Tunnel) con `WEBHOOK_URL` en el contenedor de n8n, o llevar n8n a Azure. Al crear la credencial/secreto en el Vault, la URL del túnel va en `communitylab-n8n-approval-webhook`.
+
+**n8n local expuesto con ngrok (configuración actual):** el contenedor `N8N` se ejecuta con `WEBHOOK_URL` y `N8N_EDITOR_BASE_URL` apuntando al dominio fijo de ngrok (`https://vocal-sharing-tahr.ngrok-free.app/`), con los datos persistentes en `C:\n8n-data-nuevo` (montado en `/home/node/.n8n`; en Windows requiere `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false`) y `--restart unless-stopped`, con la credencial *Header Auth* «CommunityLab Webhook Secret» y los dos workflows de `docs/` importados. Los secretos `communitylab-n8n-ingest-webhook` (`.../webhook/linkedin-events`) y `communitylab-n8n-approval-webhook` (`.../webhook/communitylab-aprobacion`) del Vault usan ese dominio, así que el panel desplegado puede enviar a n8n y recibir el callback. Requiere el PC encendido, Docker Desktop y el endpoint de ngrok activo; si ngrok cambia el dominio, actualiza esos dos secretos. Comprobación: `curl https://vocal-sharing-tahr.ngrok-free.app/healthz` debe devolver `{"status":"ok"}`.
+
+**Reparto de responsabilidades: panel = revisión manual, n8n = solo automático.**
+
+| | Panel Streamlit | n8n |
+|---|---|---|
+| Entrada | Carga manual puntual (JSON o demo) | Automática: webhook, Schedule, LinkedIn, Discord |
+| Análisis | Mismo pipeline (LangGraph) | Solo reenvía a la API, que contiene la inteligencia |
+| Revisión | Editar, aprobar o rechazar (obligatoria antes de publicar) | No participa |
+| Salida | Guarda `aprobado` / `rechazado`, alimenta el agente y avisa a n8n (callback) | Publica o notifica tras la decisión |
+
+* **📥 Buscar borradores en Azure** (barra lateral, «Bandeja de revisión»): lista los `borrador` que n8n y la API dejaron en Blob Storage (por ejemplo con `scripts/linkedin_simulado_enviar.py`), indica si ya tienen decisión y permite cargar uno con **Cargar para revisión**. Funciona con el panel local o el desplegado, porque lee de Blob Storage.
+* El panel **ya no envía lotes a n8n**: lo automático entra siempre por el webhook de n8n (`/webhook/linkedin-events`). Al decidir se guarda la versión `aprobado` / `rechazado`, se alimenta el agente y, si está configurado, se llama al callback de n8n.
+* El callback del panel a n8n necesita alcanzarlo: panel local con n8n en Docker funciona sin túnel; el panel en Azure no llega a un n8n en `localhost`.
+* El webhook de entrada tiene un límite de 100 interacciones por envío.
+* **Tiempos de espera:** el análisis de las interacciones se hace en paralelo (`ANALISIS_CONCURRENCIA`, 8 por defecto; súbela o bájala según los límites de tu cuota de Azure OpenAI). Así un lote de 75 termina en menos de 2 minutos y no supera los timeouts de n8n (150 s en el nodo HTTP) ni de la ingress de Azure (240 s). Si Azure OpenAI responde 429, baja la concurrencia.
 
 ### Pausar y reanudar para ahorrar coste
 

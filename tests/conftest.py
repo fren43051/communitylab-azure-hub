@@ -21,6 +21,8 @@ os.environ["SECRETS_BACKEND"] = "env"
 os.environ["SECRETS_CACHE_TTL"] = "0"
 os.environ["WEBHOOK_SECRET"] = SECRETO_WEBHOOK_DE_PRUEBA
 os.environ["WEBHOOK_MAX_ITEMS"] = "100"
+os.environ["KB_ENABLED"] = "false"
+os.environ["MEMORY_ENABLED"] = "false"
 os.environ["LLM_PROVIDER"] = "anthropic"
 os.environ["ANTHROPIC_API_KEY"] = "sk-ant-falsa-solo-para-pruebas"
 os.environ.pop("AZURE_KEYVAULT_URL", None)

@@ -14,6 +14,9 @@ param(
     [string]$Entorno = "communitylab-env",
     [string]$Vault = "foundry-vault1",
     [string]$Storage = "communitylabfabian",
+    [string]$Foundry = "foundry-fabian",
+    [string]$ProyectoFoundry = "proj-default",
+    [string]$Busqueda = "proj-default-srch-32y7",
     [string]$Imagen = "communitylab",
     [string]$Etiqueta = (Get-Date -Format "yyyyMMddHHmmss")
 )
@@ -45,6 +48,9 @@ if ($estado -ne "Succeeded") { throw "La construccion de la imagen termino con e
 $vaultId = az keyvault show -n $Vault --query id -o tsv; Az-Ok
 $storageId = az storage account show -n $Storage -g $Grupo --query id -o tsv; Az-Ok
 $acrId = az acr show -n $Acr --query id -o tsv; Az-Ok
+$foundryId = az cognitiveservices account show -n $Foundry -g $Grupo --query id -o tsv; Az-Ok
+$proyectoId = "$foundryId/projects/$ProyectoFoundry"
+$busquedaId = az resource show -g $Grupo -n $Busqueda --resource-type Microsoft.Search/searchServices --query id -o tsv; Az-Ok
 
 $dominio = az containerapp env show -g $Grupo -n $Entorno --query properties.defaultDomain -o tsv; Az-Ok
 
@@ -89,9 +95,19 @@ foreach ($app in $apps) {
 
     Write-Host "==> 3/4 Permisos (identidad administrada) de $n"
     $principal = az containerapp show -g $Grupo -n $n --query identity.principalId -o tsv; Az-Ok
-    foreach ($rol in @(@("Key Vault Secrets User", $vaultId), @("Storage Blob Data Contributor", $storageId), @("AcrPull", $acrId))) {
-        az role assignment create --assignee-object-id $principal --assignee-principal-type ServicePrincipal `
-            --role $rol[0] --scope $rol[1] -o none 2>$null
+    # Foundry (agente y memoria), AI Search (base de conocimiento) y OpenAI (embeddings).
+    $roles = @(
+        @("Key Vault Secrets User", $vaultId), @("Storage Blob Data Contributor", $storageId), @("AcrPull", $acrId),
+        @("Foundry User", $proyectoId), @("Search Index Data Contributor", $busquedaId),
+        @("Cognitive Services OpenAI User", $foundryId)
+    )
+    # El rol 'Foundry User' (antes 'Azure AI User') se asigna sobre el proyecto; los fallos se muestran como aviso.
+    foreach ($rol in $roles) {
+        $salida = az role assignment create --assignee-object-id $principal --assignee-principal-type ServicePrincipal `
+            --role $rol[0] --scope $rol[1] -o none 2>&1
+        if ($LASTEXITCODE -ne 0 -and "$salida" -notmatch "already exists") {
+            Write-Warning "No se pudo asignar el rol '$($rol[0])' a $n : $salida"
+        }
     }
 }
 

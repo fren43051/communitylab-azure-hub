@@ -283,6 +283,44 @@ def test_fallo_de_analisis_se_aísla_en_un_registro(monkeypatch):
     assert "modelo caido" in resultado["analisis"][0].motivo_seleccion
 
 
+def test_analisis_en_paralelo_conserva_el_orden_y_aisla_fallos(monkeypatch):
+    import time as tiempo
+    from src.ingestion.models import Interaccion, LoteInteracciones
+
+    monkeypatch.setenv("ANALISIS_CONCURRENCIA", "6")
+    textos = [f"Mensaje {n}" for n in range(12)]
+    lote = LoteInteracciones(
+        origen_comunidad="discord",
+        periodo_referencia="test",
+        interacciones=[
+            Interaccion(id=f"int-{n}", autor="Ana", canal="general", tipo="otro", texto=t)
+            for n, t in enumerate(textos)
+        ],
+    )
+
+    def llm_falso(_prompt, texto, *args, **kwargs):
+        numero = int(texto.split()[-1])
+        tiempo.sleep(0.05 * (numero % 3))
+        if numero == 5:
+            raise RuntimeError("fallo puntual")
+        return {
+            "sentimiento": "Positivo", "temas": ["empleo"],
+            "puntuacion_relevancia": {
+                "evidencia_explicita": 1, "utilidad_comunitaria": 1, "claridad_contexto": 1, "total": 3,
+            },
+            "motivo_seleccion": "Testimonio claro con evidencia explicita",
+            "categoria_accion": "caso_exito", "requiere_soporte": False,
+        }
+
+    monkeypatch.setattr(nodes, "_llm_json", llm_falso)
+
+    analisis = nodes.nodo_analizar({"lote": lote})["analisis"]
+
+    assert [a.id for a in analisis] == [f"int-{n}" for n in range(12)]
+    assert analisis[5].categoria_accion == "descartar" and "fallo puntual" in analisis[5].motivo_seleccion
+    assert all(a.categoria_accion == "caso_exito" for n, a in enumerate(analisis) if n != 5)
+
+
 def test_subir_paquete_azure_versiona_ruta_y_verifica_lectura(monkeypatch):
     class ClienteBlob:
         def __init__(self, ruta):

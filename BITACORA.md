@@ -28,7 +28,7 @@ La arquitectura integra:
 ## 📅 Hito 2: Automatización en Tiempo Real con Webhook y n8n (2026-09-23)
 * **Backend FastAPI (`api/`):** Construcción del servicio REST con endpoint `/health` y `POST /api/webhooks/linkedin`.
 * **Seguridad Criptográfica:** Validación mediante cabecera `X-Webhook-Secret` con `hmac.compare_digest` para mitigar ataques de temporización.
-* **Túnel y Pruebas:** Conexión validada entre n8n y la API mediante túnel seguro documentado en `INTEGRACION_WEBHOOK_N8N_LINKEDIN.md`.
+* **Túnel y Pruebas:** Conexión validada entre n8n y la API mediante túnel seguro documentado en `docs/INTEGRACION_WEBHOOK_N8N_LINKEDIN.md`.
 
 ---
 
@@ -70,6 +70,24 @@ La arquitectura integra:
   * Diagnóstico `scripts/azure_vault_check.py --storage`: 100% exitoso.
   * Ejecución de `main.py` con `gpt-5-mini` y subida a Azure Blob Storage: exitosa (`comprobacion_lectura: true`).
   * Suite de pruebas unitarias (`pytest`): **34 pruebas pasando (100%)**.
+
+---
+
+## 📅 Hito 6: n8n con ngrok, persistencia en PostgreSQL y prueba de extremo a extremo (2026-10-25)
+* **n8n local expuesto por ngrok:** dominio fijo `https://vocal-sharing-tahr.ngrok-free.app/`. Actualizados `docker/n8n/.env.example` y el README. Secretos `communitylab-n8n-ingest-webhook` y `communitylab-n8n-approval-webhook` del Key Vault apuntan al dominio nuevo.
+* **Workflows en n8n (activos):** «CommunityLab - Ingesta LinkedIn» (`/webhook/linkedin-events`) y «CommunityLab - Callback de aprobación» (`/webhook/communitylab-aprobacion`). Credencial Header Auth «CommunityLab Webhook Secret» creada y asignada.
+* **Persistencia en PostgreSQL (bug corregido):** las funciones de `azure_db.py` existían pero nadie las llamaba. Se añadió `persistir_en_db()` (no lanza excepciones), se llama desde `nodo_guardar_storage` y desde `revision.py` al aprobar o rechazar. Id de paquete = periodo + fecha de generación. Dos pruebas nuevas (79 pasando).
+* **Prueba completa:** `tests/verificacion_completa.py --con-agente` con 10 de 10 comprobaciones OK. `scripts/n8n_probar_callback.py` forzado a UTF-8.
+* **Datos demo (`datos demo/`):** `panel_demo_25.json` (carga manual en el panel) y `n8n_demo_30.json` (Requestly ➜ webhook de ingesta). El workflow de aprobación lo llama el panel, no se alimenta a mano.
+* **Requestly:** `POST` a `/webhook/linkedin-events` con `Content-Type: application/json`, `ngrok-skip-browser-warning: 1` y body JSON válido (comillas dobles).
+
+### ⏭️ Pendiente para la próxima sesión
+1. Revocar la API key de n8n que se pegó en el chat, crear otra con scopes de lectura y escritura de workflows y guardarla en el Vault (`communitylab-n8n-api-key`) sin pegarla en el chat.
+2. Probar desde el panel desplegado aprobar y rechazar, y comprobar que la fila pasa a `aprobado` o `rechazado` en PostgreSQL.
+3. Borrar los paquetes de prueba en Blob y en la base («Prueba n8n», `prueba-db`, `demo-mixto-2026`).
+4. Lotes anteriores al cambio solo están en Blob: decidir si se migran a la base.
+5. La caché de idempotencia es en memoria por réplica: valorar moverla a la base o a Redis.
+6. Todo depende de PC, Docker Desktop y ngrok encendidos: valorar llevar n8n a Azure.
 
 ---
 

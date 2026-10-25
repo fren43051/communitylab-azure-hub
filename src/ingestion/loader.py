@@ -4,7 +4,7 @@ Carga de lotes de interacciones desde JSON o CSV, seguida de validacion en dos c
 import json
 import pandas as pd
 
-from src.ingestion.adaptador import adaptar_payload
+from src.ingestion.adaptador import adaptar_payload, normalizar_entrada
 from src.ingestion.models import LoteInteraccionesCrudo, InteraccionCruda, LoteInteracciones
 from src.ingestion.validador import validar_lote_crudo
 
@@ -12,7 +12,7 @@ from src.ingestion.validador import validar_lote_crudo
 def cargar_json_crudo(ruta: str) -> LoteInteraccionesCrudo:
     with open(ruta, "r", encoding="utf-8") as f:
         data = json.load(f)
-    return LoteInteraccionesCrudo(**adaptar_payload(data))
+    return LoteInteraccionesCrudo(**adaptar_payload(normalizar_entrada(data)))
 
 
 def cargar_csv_crudo(ruta: str, origen_comunidad: str, periodo_referencia: str) -> LoteInteraccionesCrudo:

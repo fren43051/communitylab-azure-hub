@@ -138,6 +138,7 @@ def recibir_datos_linkedin(
         "periodo_referencia": lote_crudo.periodo_referencia,
         "registros_recibidos": len(lote_crudo.interacciones),
         "registros_rechazados": len(rechazados),
+        "base_de_datos": resultado.get("db_resultado"),
         "paquete": paquete_final.model_dump(mode="json"),
     }
     _guardar_respuesta(huella, respuesta)

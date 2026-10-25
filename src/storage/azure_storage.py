@@ -95,5 +95,56 @@ def subir_paquete_a_storage(paquete_final, periodo_referencia: str, sufijo: str 
         }
 
 
+def listar_borradores(limite: int = 20) -> tuple[list[dict], str | None]:
+    """
+    Lista los paquetes `borrador` guardados en Blob Storage (los que llegan, por ejemplo, desde n8n),
+    del mas reciente al mas antiguo. Marca si ya tienen decision (`aprobado` / `rechazado`).
+    Devuelve (lista, error); nunca lanza excepciones.
+    """
+    container_name = os.getenv("AZURE_STORAGE_CONTAINER", "activos-marketing")
+    try:
+        contenedor = obtener_blob_service_client().get_container_client(container_name)
+        carpetas: dict[str, dict] = {}
+        for blob in contenedor.list_blobs(name_starts_with="activos/"):
+            partes = blob.name.split("/")
+            if len(partes) != 3 or not partes[2].endswith(".json"):
+                continue
+            carpeta, archivo = partes[1], partes[2]
+            info = carpetas.setdefault(carpeta, {"carpeta": carpeta, "decisiones": set()})
+            if archivo.endswith("-borrador.json"):
+                info["ruta"] = blob.name
+                info["fecha"] = blob.last_modified
+            elif archivo.endswith("-aprobado.json"):
+                info["decisiones"].add("aprobado")
+            elif archivo.endswith("-rechazado.json"):
+                info["decisiones"].add("rechazado")
+        borradores = []
+        for info in carpetas.values():
+            if "ruta" not in info:
+                continue
+            estado = "pendiente" if not info["decisiones"] else " y ".join(sorted(info["decisiones"]))
+            borradores.append({
+                "ruta": info["ruta"],
+                "periodo": info["carpeta"][11:] or info["carpeta"],
+                "fecha": info["fecha"],
+                "estado": estado,
+            })
+        borradores.sort(key=lambda b: b["fecha"], reverse=True)
+        return borradores[:limite], None
+    except Exception as error:
+        logger.error(f"Error listando borradores en Blob Storage: {error}")
+        return [], str(error)[:300]
+
+
+def leer_paquete_de_storage(ruta_objeto: str):
+    """Descarga un paquete JSON de Blob Storage y lo devuelve como `PaqueteDistribucion`."""
+    from src.ingestion.models import PaqueteDistribucion
+
+    container_name = os.getenv("AZURE_STORAGE_CONTAINER", "activos-marketing")
+    cliente_blob = obtener_blob_service_client().get_container_client(container_name).get_blob_client(ruta_objeto)
+    contenido = cliente_blob.download_blob().readall().decode("utf-8")
+    return PaqueteDistribucion.model_validate_json(contenido)
+
+
 # Alias para compatibilidad
 subir_paquete_a_azure = subir_paquete_a_storage
