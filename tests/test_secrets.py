@@ -157,6 +157,34 @@ def test_secreto_no_aprovisionado_devuelve_none(vault, monkeypatch):
     assert obtener_secreto("OPENAI_API_KEY") is None
 
 
+def test_secreto_ausente_se_cachea_y_no_repite_la_consulta(vault, monkeypatch):
+    class Error404(Exception):
+        status_code = 404
+
+    cliente = vault(falla=Error404("ResourceNotFound"), ttl="300")
+    monkeypatch.delenv("N8N_APPROVAL_WEBHOOK_URL", raising=False)
+
+    assert obtener_secreto("N8N_APPROVAL_WEBHOOK_URL") is None
+    assert obtener_secreto("N8N_APPROVAL_WEBHOOK_URL") is None
+    assert len(cliente.llamadas) == 1
+
+    gestor.limpiar_cache()
+    assert obtener_secreto("N8N_APPROVAL_WEBHOOK_URL") is None
+    assert len(cliente.llamadas) == 2
+
+
+def test_secreto_ausente_no_se_cachea_con_ttl_cero(vault, monkeypatch):
+    class Error404(Exception):
+        status_code = 404
+
+    cliente = vault(falla=Error404("ResourceNotFound"), ttl="0")
+    monkeypatch.delenv("N8N_APPROVAL_WEBHOOK_URL", raising=False)
+
+    obtener_secreto("N8N_APPROVAL_WEBHOOK_URL")
+    obtener_secreto("N8N_APPROVAL_WEBHOOK_URL")
+    assert len(cliente.llamadas) == 2
+
+
 def test_variable_no_gestionada_por_vault_se_lee_del_entorno(vault, monkeypatch):
     cliente = vault({})
     monkeypatch.setenv("LLM_PROVIDER", "azure")

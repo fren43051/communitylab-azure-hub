@@ -69,9 +69,11 @@ $envComun = @(
 
 # nombre, puerto, comando de arranque (vacio = el CMD de la imagen) y variables extra.
 # Streamlit se configura por variables STREAMLIT_* (la CLI de az confunde los parametros --server.*).
+# El panel va con UNA sola replica: su sesion (login, lote cargado) vive en memoria del proceso y el bloqueo por
+# intentos fallidos tambien; con varias replicas sin afinidad de sesion el usuario perderia el estado al azar.
 $apps = @(
-    @{ Nombre = "communitylab-api";   Puerto = 8000; Comando = @(); Extra = @() },
-    @{ Nombre = "communitylab-panel"; Puerto = 8501; Comando = @("streamlit", "run", "app/streamlit_app.py"); Extra = @(
+    @{ Nombre = "communitylab-api";   Puerto = 8000; MaxReplicas = 2; Comando = @(); Extra = @() },
+    @{ Nombre = "communitylab-panel"; Puerto = 8501; MaxReplicas = 1; Comando = @("streamlit", "run", "app/streamlit_app.py"); Extra = @(
         "STREAMLIT_SERVER_PORT=8501", "STREAMLIT_SERVER_ADDRESS=0.0.0.0", "STREAMLIT_SERVER_HEADLESS=true",
         "STREAMLIT_BROWSER_GATHER_USAGE_STATS=false") }
 )
@@ -84,13 +86,13 @@ foreach ($app in $apps) {
         $cmd = @("containerapp", "create", "-g", $Grupo, "-n", $n, "--environment", $Entorno,
             "--image", $imagenCompleta, "--target-port", $app.Puerto, "--ingress", "external",
             "--registry-server", $loginServer, "--registry-identity", "system",
-            "--system-assigned", "--min-replicas", "1", "--max-replicas", "2",
+            "--system-assigned", "--min-replicas", "1", "--max-replicas", "$($app.MaxReplicas)",
             "--cpu", "0.5", "--memory", "1Gi", "--env-vars") + $envComun + $app.Extra
         if ($app.Comando.Count -gt 0) { $cmd += @("--command") + $app.Comando }
         az @cmd -o none; Az-Ok
     } else {
         $todas = $envComun + $app.Extra
-        az containerapp update -g $Grupo -n $n --image $imagenCompleta --set-env-vars @todas -o none; Az-Ok
+        az containerapp update -g $Grupo -n $n --image $imagenCompleta --max-replicas $app.MaxReplicas --set-env-vars @todas -o none; Az-Ok
     }
 
     Write-Host "==> 3/4 Permisos (identidad administrada) de $n"

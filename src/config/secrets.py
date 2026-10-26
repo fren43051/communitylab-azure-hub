@@ -163,6 +163,11 @@ def obtener_secreto(nombre: str) -> str | None:
         # Detectar 404 (ResourceNotFoundError)
         codigo = getattr(error, "status_code", getattr(error, "status", None))
         if codigo == 404 or "ResourceNotFound" in type(error).__name__:
+            # Se cachea la ausencia (valor vacio) para no consultar Key Vault en cada uso de un secreto opcional.
+            ttl = ttl_cache_segundos()
+            if ttl > 0:
+                with _bloqueo:
+                    _cache[nombre] = (time.monotonic() + ttl, "")
             return None
         raise SecretoNoDisponibleError(
             f"No se pudo leer {SECRETS_EN_VAULT[nombre]!r} desde Azure Key Vault "

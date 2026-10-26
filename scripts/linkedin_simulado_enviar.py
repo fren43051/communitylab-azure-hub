@@ -13,9 +13,13 @@ Uso:
   python scripts/linkedin_simulado_enviar.py [--url http://localhost:5678/webhook/linkedin-events]
                                              [--fuente simulado|validacion] [--tanda 25]
                                              [--max 3] [--dry-run]
+
+Si el Webhook de n8n exige Header Auth, el secreto se toma de N8N_CALLBACK_SECRET (variable de entorno) y se envia
+en la cabecera X-Webhook-Secret. Valor: az keyvault secret show --vault-name <vault> --name communitylab-n8n-callback-secret
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -62,13 +66,20 @@ def main() -> int:
         print(json.dumps(eventos, ensure_ascii=False, indent=2))
         return 0
 
+    cabeceras = {}
+    secreto = os.getenv("N8N_CALLBACK_SECRET", "").strip()
+    if secreto:
+        cabeceras["X-Webhook-Secret"] = secreto
+    else:
+        print("[AVISO] N8N_CALLBACK_SECRET no definido: si el Webhook exige Header Auth, n8n respondera 403.")
+
     tanda = max(1, args.tanda)
     fallos = 0
     for inicio in range(0, len(eventos), tanda):
         lote = eventos[inicio:inicio + tanda]
         print(f"--- Tanda {inicio // tanda + 1}: {len(lote)} eventos ---")
         try:
-            respuesta = httpx.post(args.url, json=lote, timeout=300)
+            respuesta = httpx.post(args.url, json=lote, headers=cabeceras, timeout=300)
         except httpx.HTTPError as error:
             print(f"[FALLO] No se pudo contactar con n8n: {error}")
             fallos += 1

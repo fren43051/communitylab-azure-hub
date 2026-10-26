@@ -44,7 +44,7 @@ def test_adaptador_completa_ids_metadatos_y_tipos():
     adaptado = adaptar_payload(PAYLOAD_PLANO)
     assert adaptado["request_id"].startswith("req_")
     ids = [i["id"] for i in adaptado["interacciones"]]
-    assert ids == ["msg_001", "msg_002", "msg_003"]
+    assert [i.rsplit("_", 1)[0] for i in ids] == ["msg_001", "msg_002", "msg_003"]
     assert adaptado["interacciones"][0]["metadata_origen"]["plataforma"] == "Discord"
     assert adaptado["interacciones"][2]["tipo"] == "otro"
     assert "id" not in PAYLOAD_PLANO["interacciones"][0]  # no muta la entrada
@@ -54,7 +54,7 @@ def test_payload_plano_se_valida_y_aisla_el_registro_corrupto():
     lote = LoteInteraccionesCrudo.model_validate(adaptar_payload(PAYLOAD_PLANO))
     validos, rechazados = validar_lote_crudo(lote)
     assert len(validos.interacciones) == 2
-    assert [r["id"] for r in rechazados] == ["msg_003"]
+    assert [r["id"].rsplit("_", 1)[0] for r in rechazados] == ["msg_003"]
 
 
 def test_adaptador_respeta_ids_y_request_id_existentes():
@@ -63,6 +63,29 @@ def test_adaptador_respeta_ids_y_request_id_existentes():
     adaptado = adaptar_payload(payload)
     assert adaptado["request_id"] == "req_abc"
     assert adaptado["interacciones"][0]["id"] == "mi-id"
+
+
+def test_ids_autogenerados_son_estables_en_reintentos():
+    ids_1 = [i["id"] for i in adaptar_payload(PAYLOAD_PLANO)["interacciones"]]
+    ids_2 = [i["id"] for i in adaptar_payload(PAYLOAD_PLANO)["interacciones"]]
+    assert ids_1 == ids_2
+    assert len(set(ids_1)) == len(ids_1)
+
+
+def test_ids_autogenerados_no_colisionan_entre_lotes_distintos():
+    otro = {**PAYLOAD_PLANO, "periodo_referencia": "Semana_05", "interacciones": [
+        {**PAYLOAD_PLANO["interacciones"][1], "texto": "Otra pregunta distinta sobre LangGraph y memoria."},
+    ]}
+    ids_a = {i["id"] for i in adaptar_payload(PAYLOAD_PLANO)["interacciones"]}
+    ids_b = {i["id"] for i in adaptar_payload(otro)["interacciones"]}
+    assert ids_a.isdisjoint(ids_b)
+
+
+def test_ids_autogenerados_usan_el_request_id_del_emisor_si_existe():
+    a = adaptar_payload({**PAYLOAD_PLANO, "request_id": "req_1"})["interacciones"][0]["id"]
+    b = adaptar_payload({**PAYLOAD_PLANO, "request_id": "req_2"})["interacciones"][0]["id"]
+    assert a != b
+    assert a == adaptar_payload({**PAYLOAD_PLANO, "request_id": "req_1"})["interacciones"][0]["id"]
 
 
 def test_hash_payload_es_estable_ante_el_orden_de_claves():

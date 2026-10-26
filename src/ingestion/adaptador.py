@@ -2,7 +2,8 @@
 Adaptador de frontera: homologa el JSON plano de origen (n8n, jurado, formularios)
 al formato interno de admision sin tumbar el lote por campos opcionales ausentes.
 
-- Asigna ids secuenciales (msg_001, ...) cuando faltan.
+- Asigna ids deterministas (msg_001_<hash>) cuando faltan: derivan de la huella del lote y del contenido,
+  asi un reintento reproduce los mismos ids (idempotente) y dos lotes distintos no se sobrescriben.
 - Completa metadata_origen (plataforma inferida del origen, fecha UTC, id autogenerado).
 - Degrada un `tipo` desconocido a "otro" en lugar de rechazar el lote entero.
 - Genera `request_id` si el emisor no lo envia.
@@ -33,6 +34,14 @@ def hash_payload(payload: dict[str, Any]) -> str:
     """SHA-256 estable del contenido (independiente del orden de claves)."""
     canonico = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(canonico.encode("utf-8")).hexdigest()
+
+
+def _id_autogenerado(huella_lote: str, posicion: int, item: dict[str, Any]) -> str:
+    """Id estable por (lote, posicion, autor, texto): no colisiona entre lotes y se repite en reintentos."""
+    autor = _primero(item, "autor", "authorName", "author") or ""
+    texto = _primero(item, "texto", "comment", "text", "message") or ""
+    base = f"{huella_lote}|{posicion}|{autor}|{texto}"
+    return f"msg_{posicion:03d}_{hashlib.sha256(base.encode('utf-8')).hexdigest()[:10]}"
 
 
 def normalizar_entrada(datos: Any) -> dict[str, Any]:
@@ -78,6 +87,9 @@ def adaptar_payload(payload_crudo: dict[str, Any]) -> dict[str, Any]:
     origen = payload.get("origen_comunidad") or "Desconocido"
     plataforma = inferir_plataforma(origen)
     fecha_iso = datetime.now(timezone.utc).isoformat()
+    # Huella estable del lote: el request_id del emisor o, si no hay, el hash del contenido recibido
+    # (nunca el uuid que se genera mas abajo, porque cambiaria en cada reintento).
+    huella_lote = str(payload.get("request_id") or hash_payload(payload_crudo))
 
     interacciones = []
     for posicion, item in enumerate(payload.get("interacciones") or [], start=1):
@@ -85,7 +97,7 @@ def adaptar_payload(payload_crudo: dict[str, Any]) -> dict[str, Any]:
             interacciones.append(item)  # se rechazara en la validacion de Pydantic
             continue
         # Acepta tambien el formato de eventos de LinkedIn/n8n (authorName, comment, createdAt).
-        id_msg = str(item.get("id") or f"msg_{posicion:03d}")
+        id_msg = str(item.get("id") or _id_autogenerado(huella_lote, posicion, item))
         tipo = item.get("tipo") or "sin_clasificar"
         if tipo not in TIPOS_VALIDOS:
             tipo = "otro"

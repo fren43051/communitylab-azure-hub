@@ -120,12 +120,10 @@ def inicializar_tablas() -> None:
         logger.info("Tablas inicializadas exitosamente en la base de datos.")
 
 
-def guardar_interacciones(interacciones: list) -> int:
-    """Inserta o actualiza un lote de interacciones en la base de datos."""
+def _upsert_interacciones(conn, interacciones: list) -> int:
+    """Upsert de interacciones sobre una conexion abierta; la transaccion la confirma quien la abrio."""
     if not interacciones:
         return 0
-
-    inicializar_tablas()
 
     sql = """
     INSERT INTO communitylab_interacciones (
@@ -158,11 +156,20 @@ def guardar_interacciones(interacciones: list) -> int:
             json.dumps(data, ensure_ascii=False, default=str),
         ))
 
+    cur = conn.cursor()
+    cur.executemany(_sql(conn, sql), filas)
+    return len(filas)
+
+
+def guardar_interacciones(interacciones: list) -> int:
+    """Inserta o actualiza un lote de interacciones en la base de datos."""
+    if not interacciones:
+        return 0
+    inicializar_tablas()
     with _sesion() as conn:
-        cur = conn.cursor()
-        cur.executemany(_sql(conn, sql), filas)
+        guardadas = _upsert_interacciones(conn, interacciones)
         conn.commit()
-        return len(filas)
+        return guardadas
 
 
 def _id_paquete(data: dict, periodo_referencia: str) -> str:
@@ -178,12 +185,10 @@ def _id_paquete(data: dict, periodo_referencia: str) -> str:
     return f"{periodo_referencia}-{control.get('numero_revision', 1)}"[:100]
 
 
-def guardar_paquete_distribucion(
-    paquete, periodo_referencia: str, origen_comunidad: str | None = None,
+def _upsert_paquete(
+    conn, paquete, periodo_referencia: str, origen_comunidad: str | None = None,
 ) -> dict[str, Any]:
-    """Guarda un paquete generado y su estado de revisión en la base de datos."""
-    inicializar_tablas()
-
+    """Upsert del paquete sobre una conexion abierta; la transaccion la confirma quien la abrio."""
     data = paquete.model_dump(mode="json") if hasattr(paquete, "model_dump") else paquete
     resumen = data.get("resumen_comunidad", {})
     control = data.get("control_revision_humana", {})
@@ -219,10 +224,8 @@ def guardar_paquete_distribucion(
         json.dumps(data, ensure_ascii=False, indent=2, default=str),
     )
 
-    with _sesion() as conn:
-        cur = conn.cursor()
-        cur.execute(_sql(conn, sql), params)
-        conn.commit()
+    cur = conn.cursor()
+    cur.execute(_sql(conn, sql), params)
 
     return {
         "status": "guardado_en_db",
@@ -231,19 +234,36 @@ def guardar_paquete_distribucion(
     }
 
 
+def guardar_paquete_distribucion(
+    paquete, periodo_referencia: str, origen_comunidad: str | None = None,
+) -> dict[str, Any]:
+    """Guarda un paquete generado y su estado de revisión en la base de datos."""
+    inicializar_tablas()
+    with _sesion() as conn:
+        resultado = _upsert_paquete(conn, paquete, periodo_referencia, origen_comunidad)
+        conn.commit()
+        return resultado
+
+
 def persistir_en_db(
     paquete, periodo_referencia: str, origen_comunidad: str | None = None, con_interacciones: bool = True,
 ) -> dict[str, Any]:
     """
     Guarda el paquete (y opcionalmente el analisis de cada interaccion) sin lanzar excepciones:
     si la base falla, el procesamiento no se pierde (el paquete ya esta en Blob Storage) y el error
-    queda en el log y en el resultado devuelto.
+    queda en el log y en el resultado devuelto. Todo va en UNA transaccion: se guarda completo o
+    no se guarda nada, asi un reintento nunca encuentra un lote a medias.
     """
     try:
-        interacciones = 0
-        if con_interacciones:
-            interacciones = guardar_interacciones(list(getattr(paquete, "analisis_por_interaccion", []) or []))
-        resultado = guardar_paquete_distribucion(paquete, periodo_referencia, origen_comunidad)
+        inicializar_tablas()
+        with _sesion() as conn:
+            interacciones = 0
+            if con_interacciones:
+                interacciones = _upsert_interacciones(
+                    conn, list(getattr(paquete, "analisis_por_interaccion", []) or []),
+                )
+            resultado = _upsert_paquete(conn, paquete, periodo_referencia, origen_comunidad)
+            conn.commit()
         return {**resultado, "interacciones_guardadas": interacciones}
     except Exception as error:
         logger.error(f"No se pudo guardar en la base de datos: {error}")

@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "communitylab-aprobacion",
+        "authentication": "headerAuth",
         "responseMode": "lastNode",
         "options": {}
       },
@@ -13,7 +14,13 @@
       "position": [-288, -32],
       "id": "a1c2e3f4-0001-4a5b-8c9d-000000000001",
       "name": "Webhook aprobación",
-      "webhookId": "a1c2e3f4-0002-4a5b-8c9d-000000000002"
+      "webhookId": "a1c2e3f4-0002-4a5b-8c9d-000000000002",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Pw3CbCNxoxq0zc2t",
+          "name": "CommunityLab n8n Entrada"
+        }
+      }
     },
     {
       "parameters": {

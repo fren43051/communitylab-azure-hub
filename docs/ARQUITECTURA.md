@@ -43,7 +43,7 @@ flowchart LR
 
 | Capa | Módulo | Qué garantiza |
 |---|---|---|
-| Adaptación | `src/ingestion/adaptador.py` | Acepta JSON plano (sin ids ni metadatos): asigna `msg_001…`, plataforma, fecha UTC y `request_id`; degrada tipos desconocidos a `otro`. |
+| Adaptación | `src/ingestion/adaptador.py` | Acepta JSON plano (sin ids ni metadatos): asigna ids estables `msg_001_hash…`, plataforma, fecha UTC y `request_id`; degrada tipos desconocidos a `otro`. |
 | Validación | `src/ingestion/validador.py` | Un registro corrupto se aísla con su motivo; nunca tumba el lote. |
 | Idempotencia | `api/webhooks.py` | Un lote idéntico (SHA-256 del contenido) devuelve la respuesta previa con `duplicado: true`, sin volver a llamar al LLM. |
 | Análisis | `src/graph/nodes.py` + `src/prompts/canal_prompts.py` | Sentimiento, temas y puntuación 0–6. El `total` lo calcula el código, no el LLM. |
@@ -75,4 +75,6 @@ Medición de referencia (prompt v2.0, `gpt-5-mini`, muestra de 12): categoría 8
 
 - **Una imagen, dos apps:** API y panel comparten código y se escalan por separado.
 - **Identidad administrada:** sin claves en el código ni en la imagen.
-- **Idempotencia en memoria:** suficiente para reintentos de n8n con una réplica. Con varias réplicas, un lote duplicado podría reprocesarse una vez por réplica; si hace falta garantía global, mover la huella a PostgreSQL.
+- **Idempotencia en dos niveles:** caché en memoria y tabla `communitylab_idempotencia` en la base, compartida entre réplicas. Si la base falla al guardar, la respuesta no se cachea para que el reintento reprocese el lote.
+- **Guardado atómico:** interacciones y paquete se escriben en una sola transacción; o se guarda todo o nada.
+- **Ids estables:** si el mensaje no trae id, se deriva del `request_id` (o del hash del lote) y del contenido, así un reintento reproduce los mismos ids y lotes distintos no se sobrescriben.

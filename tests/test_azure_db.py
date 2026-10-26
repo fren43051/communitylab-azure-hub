@@ -111,6 +111,22 @@ def test_persistir_en_db_no_lanza_si_la_base_falla(monkeypatch):
     assert "base caida" in res["detalle_error"]
 
 
+def test_persistir_en_db_es_atomico_si_falla_el_paquete(tmp_path, monkeypatch):
+    monkeypatch.setattr(azure_db, "DB_PATH", tmp_path / "atomico.db")
+    monkeypatch.delenv("DB_CONNECTION_STRING", raising=False)
+
+    def romper(*args, **kwargs):
+        raise RuntimeError("fallo al guardar el paquete")
+
+    monkeypatch.setattr(azure_db, "_upsert_paquete", romper)
+    res = azure_db.persistir_en_db(_paquete_con_analisis(), "2026-10-25")
+    assert res["status"] == "error_db"
+    # Las interacciones no quedan a medias: la transaccion se revirtio entera.
+    stats = azure_db.consultar_estadisticas_db()
+    assert stats["total_interacciones_guardadas"] == 0
+    assert stats["total_paquetes_guardados"] == 0
+
+
 def test_consultar_estadisticas_db_mock():
     mock_conn = MagicMock()
     mock_cursor = MagicMock()

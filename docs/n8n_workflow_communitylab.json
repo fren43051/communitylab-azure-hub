@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "linkedin-events",
+        "authentication": "headerAuth",
         "responseMode": "lastNode",
         "options": {}
       },
@@ -13,11 +14,17 @@
       "position": [-288, -32],
       "id": "7437c041-16be-4f1b-907c-32ac2128bd29",
       "name": "Webhook",
-      "webhookId": "08fff9e3-84af-45e6-b72b-d40bc1b3cf73"
+      "webhookId": "08fff9e3-84af-45e6-b72b-d40bc1b3cf73",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Pw3CbCNxoxq0zc2t",
+          "name": "CommunityLab n8n Entrada"
+        }
+      }
     },
     {
       "parameters": {
-        "jsCode": "// Normaliza lo que llegue (uno o varios eventos) al contrato LoteInteraccionesCrudo.\nconst entradas = $input.all();\nconst ahora = new Date();\nconst interacciones = [];\n\nentradas.forEach((item, index) => {\n  const cuerpo = item.json.body ?? item.json;\n  const lista = Array.isArray(cuerpo) ? cuerpo : (Array.isArray(cuerpo.interacciones) ? cuerpo.interacciones : [cuerpo]);\n  lista.forEach((dato, i) => {\n    const texto = String(dato.comment ?? dato.text ?? dato.mensaje ?? dato.texto ?? '').trim();\n    if (!texto) return;\n    interacciones.push({\n      id: dato.id ?? `linkedin-${ahora.getTime()}-${index}-${i}`,\n      autor: dato.authorName ?? dato.author ?? dato.autor ?? 'Anónimo',\n      canal: 'linkedin',\n      tipo: dato.tipo ?? 'otro',\n      texto,\n      metadata_origen: { plataforma: 'linkedin' },\n      fecha: dato.createdAt ?? ahora.toISOString(),\n    });\n  });\n});\n\nif (interacciones.length === 0) {\n  throw new Error('El evento recibido no contiene texto que procesar');\n}\n\nreturn [{\n  json: {\n    schema_version: '1.0.0',\n    origen_comunidad: 'linkedin',\n    periodo_referencia: ahora.toISOString().slice(0, 10),\n    interacciones,\n  },\n}];"
+        "jsCode": "// Normaliza lo que llegue (uno o varios eventos) al contrato LoteInteraccionesCrudo.\n// Todo lo que se envia es DETERMINISTA: el mismo evento reenviado produce el mismo id, la misma fecha y el mismo lote,\n// asi la API lo reconoce como duplicado (idempotente). La hora actual solo se usa para el periodo cuando ningun evento trae fecha.\nconst entradas = $input.all();\nconst ahora = new Date();\n\n// Hash de 53 bits (cyrb53), sin dependencias: no requiere habilitar modulos en el nodo Code.\nconst huella = (s) => {\n  let h1 = 0xdeadbeef;\n  let h2 = 0x41c6ce57;\n  for (let i = 0; i < s.length; i++) {\n    const ch = s.charCodeAt(i);\n    h1 = Math.imul(h1 ^ ch, 2654435761);\n    h2 = Math.imul(h2 ^ ch, 1597334677);\n  }\n  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);\n  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);\n  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');\n};\n\nconst interacciones = [];\nconst vistos = {};\n\nentradas.forEach((item) => {\n  const cuerpo = item.json.body ?? item.json;\n  const lista = Array.isArray(cuerpo) ? cuerpo : (Array.isArray(cuerpo.interacciones) ? cuerpo.interacciones : [cuerpo]);\n  lista.forEach((dato) => {\n    const texto = String(dato.comment ?? dato.text ?? dato.mensaje ?? dato.texto ?? '').trim();\n    if (!texto) return;\n    const autor = dato.authorName ?? dato.author ?? dato.autor ?? 'Anónimo';\n    const fecha = dato.createdAt ? String(dato.createdAt) : null;\n    let id = dato.id;\n    if (!id) {\n      // Id derivado del contenido (autor, fecha y texto); si el mismo contenido llega dos veces en un lote, se numera.\n      const base = `linkedin-${huella([autor, fecha ?? '', texto].join('|'))}`;\n      vistos[base] = (vistos[base] ?? 0) + 1;\n      id = vistos[base] > 1 ? `${base}-${vistos[base]}` : base;\n    }\n    const interaccion = {\n      id,\n      autor,\n      canal: 'linkedin',\n      tipo: dato.tipo ?? 'otro',\n      texto,\n      metadata_origen: { plataforma: 'linkedin' },\n    };\n    if (fecha) {\n      interaccion.fecha = fecha;\n      interaccion.metadata_origen.fecha = fecha;\n    }\n    interacciones.push(interaccion);\n  });\n});\n\nif (interacciones.length === 0) {\n  throw new Error('El evento recibido no contiene texto que procesar');\n}\n\nconst primeraFecha = interacciones.find((i) => i.fecha && /^\\d{4}-\\d{2}-\\d{2}/.test(i.fecha));\nconst periodo = primeraFecha ? primeraFecha.fecha.slice(0, 10) : ahora.toISOString().slice(0, 10);\n\nreturn [{\n  json: {\n    schema_version: '1.0.0',\n    request_id: `linkedin-${huella(interacciones.map((i) => i.id).join('|'))}`,\n    origen_comunidad: 'linkedin',\n    periodo_referencia: periodo,\n    interacciones,\n  },\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

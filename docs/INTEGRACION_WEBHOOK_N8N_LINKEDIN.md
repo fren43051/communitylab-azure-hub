@@ -417,7 +417,7 @@ Respond to Webhook (implícito via "When Last Node Finishes")
 ```text
 HTTP Method: POST
 Path: linkedin-events
-Authentication: None (suficiente para demo; usar Header Auth en producción)
+Authentication: Header Auth (credencial "CommunityLab n8n Entrada": cabecera X-Webhook-Secret = secreto communitylab-n8n-callback-secret)
 Respond: When Last Node Finishes   <- clave para ver la respuesta real de la API
 Response Data: First Entry JSON
 ```
