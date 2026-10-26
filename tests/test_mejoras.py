@@ -93,6 +93,15 @@ def test_hash_payload_es_estable_ante_el_orden_de_claves():
     assert hash_payload({"a": 1}) != hash_payload({"a": 2})
 
 
+def test_hash_payload_ignora_el_orden_de_las_interacciones_pero_no_su_contenido():
+    a = {"id": "1", "texto": "hola"}
+    b = {"id": "2", "texto": "adios"}
+    assert hash_payload({"interacciones": [a, b]}) == hash_payload({"interacciones": [b, a]})
+    assert hash_payload({"interacciones": [a, b]}) != hash_payload({"interacciones": [a]})
+    assert hash_payload({"interacciones": [a, a]}) != hash_payload({"interacciones": [a]})
+    assert hash_payload({"x": [1, 2]}) != hash_payload({"x": [2, 1]})
+
+
 # ---------------------------------------------------------------- puntaje
 def test_total_de_puntuacion_se_calcula_en_codigo():
     p = PuntuacionRelevancia(evidencia_explicita=2, utilidad_comunitaria=1, claridad_contexto=1)

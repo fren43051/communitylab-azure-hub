@@ -29,7 +29,7 @@ El proyecto implementa una arquitectura empresarial en **Microsoft Azure** (grup
 * 🎬 **Recorrido:** Ingesta por webhook o Streamlit ➔ validación con Pydantic ➔ LangGraph con bifurcación condicional ➔ generación de activos ➔ persistencia en Azure Blob Storage y Base de Datos ➔ revisión humana.
 * ☁️ **Evidencia Azure:** El contenedor `activos-marketing` (cuenta de almacenamiento `communitylabfabian` en West US) almacena las versiones `borrador`, `aprobado` o `rechazado`. Cada escritura se comprueba con una lectura inmediata de verificación.
 * 🌐 **Desplegado en Azure:** la API (`communitylab-api`) y el panel Streamlit (`communitylab-panel`) corren en Azure Container Apps (ver [Despliegue en Azure](#️-despliegue-en-azure-docker--container-apps)).
-* 🧪 **Verificación automatizada:** **83 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM y persistencia (con recuento de filas en la base tras llamar al webhook).
+* 🧪 **Verificación automatizada:** **94 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM, persistencia (con recuento de filas en la base tras llamar al webhook), ids de interacción sin colisión y autenticación de los Webhook de n8n.
 
 ---
 
@@ -173,6 +173,7 @@ CommunityLab Azure Hub/
 │   ├── conftest.py             # Fixtures de pruebas aisladas
 │   ├── test_azure_db.py        # Pruebas del conector de base de datos Azure
 │   ├── test_mejoras.py         # Adaptador, puntaje, logs seguros, idempotencia y dataset
+│   ├── test_n8n_workflows.py   # Header Auth de los Webhook de n8n e ids deterministas del nodo de ingesta
 │   ├── test_panel.py           # Login del panel (sin sesión, clave mala, bloqueo) y carga de demo
 │   ├── test_pipeline.py        # Pruebas del pipeline LangGraph y validaciones
 │   └── test_secrets.py         # Pruebas unitarias de Azure Key Vault y caché
@@ -189,6 +190,7 @@ CommunityLab Azure Hub/
 ## ⚙️ Requisitos Previos
 
 - **Python 3.11**
+- (Opcional) **Node.js**: solo lo usan 2 pruebas de `tests/test_n8n_workflows.py` para ejecutar el nodo de ingesta de n8n; si no está instalado, esas pruebas se omiten.
 - Cuenta en **Microsoft Azure** con sesión iniciada en Azure CLI (`az login`).
 - Grupo de recursos con **Azure Key Vault** y **Azure OpenAI / Cognitive Services** (ej. `foundry-fabian`).
 - Para el despliegue en la nube: **Azure CLI** (con las extensiones de Container Apps), **PowerShell** y permisos de *Owner* o *Contributor* + *User Access Administrator* sobre el grupo. No hace falta Docker local: la imagen se construye en Azure Container Registry.
@@ -474,6 +476,7 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 * El panel Streamlit exige **usuario y clave** (secretos `communitylab-panel-user` y `communitylab-panel-password` en Key Vault; comparación en tiempo constante y bloqueo de 2 min tras 5 fallos). Para cambiar la clave: `az keyvault secret set --vault-name foundry-vault1 --name communitylab-panel-password --value "<nueva>"` (se aplica en menos de 5 min por la caché de secretos). Para más usuarios o SSO, activa *Authentication* con Microsoft Entra ID en la Container App.
 * El firewall de PostgreSQL permite "servicios de Azure" (`0.0.0.0`); para producción usa red privada o reglas por IP.
 * La API del webhook se protege con `X-Webhook-Secret` (secreto en Key Vault); responde 401 si no coincide.
+* Los dos Webhook de n8n (`/webhook/linkedin-events` y `/webhook/communitylab-aprobacion`) exigen *Header Auth* con la credencial «CommunityLab n8n Entrada» (cabecera `X-Webhook-Secret` = secreto `communitylab-n8n-callback-secret` del Vault); sin cabecera responden 403. Cualquier cliente externo (Requestly, o `scripts/linkedin_simulado_enviar.py` con la variable `N8N_CALLBACK_SECRET`) debe enviarla.
 * No guardes claves en el repositorio. La API key del recurso Foundry no se usa en el código (el cliente usa Entra ID); si se ha compartido en algún lugar, rótala en el portal.
 * Borra con `az group delete -n foundry-fabian` solo si quieres eliminar **todo** el grupo, incluidos Foundry y el agente.
 
@@ -494,6 +497,7 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 * **Payload plano:** el webhook y el cargador aceptan JSON sin `id` ni `metadata_origen` (`src/ingestion/adaptador.py`); un `tipo` desconocido pasa a `otro` y un registro corrupto se aísla sin tumbar el lote.
 * **Idempotencia:** un lote idéntico (SHA-256) devuelve la respuesta previa con `"duplicado": true`, sin volver a llamar al LLM. La respuesta se guarda en la tabla `communitylab_idempotencia` de la base (compartida entre réplicas, caduca a los 7 días con `IDEMPOTENCIA_TTL_SEGUNDOS`), con una caché en memoria como primer nivel y respaldo si la base falla.
 * **Persistencia verificada, no supuesta:** la respuesta del webhook incluye `persistencia_ok`. Si la base falla, el lote sigue en Blob pero `persistencia_ok` es `false`, se registra un error en el log y la respuesta **no** se cachea, así que el reintento de n8n vuelve a procesar y guardar en lugar de quedar como duplicado. `tests/test_mejoras.py` cuenta las filas de `communitylab_interacciones` y `communitylab_paquetes` tras llamar al webhook (el guardado usa el nodo real; solo se simulan el LLM y Blob), y `tests/verificacion_completa.py` falla si, tras el lote real, no están en PostgreSQL ni el paquete ni todas sus interacciones.
+* **Ids sin colisión:** si una interacción no trae `id`, se genera `msg_001_<hash>` a partir del `request_id` del emisor (o de la huella del lote), la posición, el autor y el texto. Un reintento produce los mismos ids y dos lotes distintos no se pisan en el upsert. Interacciones y paquete se guardan en una sola transacción. La huella del lote ignora el orden de las claves y el de `interacciones`. El nodo de ingesta de n8n también deriva ids deterministas del contenido.
 * **Puntaje determinista:** el `total` de relevancia (0–6) lo suma el código, no el LLM.
 * **Prompts seguros:** los textos de miembros se tratan como datos no confiables; no se inventan hechos ni se publican datos personales. Cada paquete guarda `prompt_version` y el modelo usado.
 * **Logs estructurados:** JSON con datos sensibles redactados (`src/config/logging_utils.py`).
@@ -520,7 +524,7 @@ python tests/verificacion_completa.py --pausa 2 --con-agente --abrir-panel
 
 Comprueba: secretos de Key Vault, `pytest`, ingesta y aislamiento de registros corruptos, pipeline LangGraph con `gpt-5-mini`, Blob Storage (guardado y relectura), PostgreSQL, API desplegada, webhook (401 con secreto malo, lote real, idempotencia), panel Streamlit y agente de Foundry. Opciones: `--rapido` (sin pytest ni LLM), `--local` (API y panel en localhost), `--url-api` / `--url-panel`. El informe queda en `data/reporte_verificacion.json`. No imprime secretos.
 
-Cobertura de pruebas (**83 tests pasando al 100%**):
+Cobertura de pruebas (**94 tests pasando al 100%**):
 * **Login del panel:** sin sesión solo se ve el acceso, clave incorrecta, clave correcta, bloqueo tras 5 intentos y panel cerrado si faltan credenciales.
 * **Validación de Datos:** Aislamiento y filtrado de registros corruptos con Pydantic.
 * **Router de LangGraph:** Bifurcación condicional (`caso_exito` vs `faq`).
@@ -532,4 +536,5 @@ Cobertura de pruebas (**83 tests pasando al 100%**):
 * **Adaptador y webhook:** JSON plano sin ids, tipos desconocidos, lotes duplicados (idempotencia) y registros corruptos aislados.
 * **Puntaje y prompts:** el `total` se calcula en código y los prompts incluyen reglas anti-inyección.
 * **Logs seguros:** redacción de correos, teléfonos y credenciales.
+* **Ids y n8n:** estabilidad de ids en reintentos, lotes distintos sin colisión, guardado atómico, huella independiente del orden de las interacciones, caché de secretos ausentes y Header Auth de los Webhook de n8n.
 * **Persistencia e idempotencia compartida:** guardado en PostgreSQL tras el lote, actualización de la fila al aprobar o rechazar y respuesta de lotes repetidos desde la tabla `communitylab_idempotencia` (las pruebas usan un SQLite temporal).

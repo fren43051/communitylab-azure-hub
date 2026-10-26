@@ -30,10 +30,19 @@ def inferir_plataforma(origen_comunidad: str | None) -> str:
     return origen.split("_")[0] if "_" in origen else origen
 
 
+def _canonico(valor: Any) -> str:
+    return json.dumps(valor, sort_keys=True, ensure_ascii=False, default=str)
+
+
 def hash_payload(payload: dict[str, Any]) -> str:
-    """SHA-256 estable del contenido (independiente del orden de claves)."""
-    canonico = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
-    return hashlib.sha256(canonico.encode("utf-8")).hexdigest()
+    """
+    SHA-256 estable del contenido: independiente del orden de claves y del orden de `interacciones`.
+    Un reintento que reordene las interacciones sigue siendo el mismo lote (el orden no tiene significado
+    de negocio). Se conserva el orden de las demas listas.
+    """
+    if isinstance(payload, dict) and isinstance(payload.get("interacciones"), list):
+        payload = {**payload, "interacciones": sorted(payload["interacciones"], key=_canonico)}
+    return hashlib.sha256(_canonico(payload).encode("utf-8")).hexdigest()
 
 
 def _id_autogenerado(huella_lote: str, posicion: int, item: dict[str, Any]) -> str:
