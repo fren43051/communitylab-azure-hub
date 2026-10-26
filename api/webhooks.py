@@ -139,6 +139,8 @@ def recibir_datos_linkedin(
         ) from error
 
     paquete_final = resultado["paquete_final"]
+    resultado_db = resultado.get("db_resultado") or {}
+    persistido = resultado_db.get("status") == "guardado_en_db"
 
     respuesta = {
         "status": "procesado",
@@ -149,10 +151,19 @@ def recibir_datos_linkedin(
         "periodo_referencia": lote_crudo.periodo_referencia,
         "registros_recibidos": len(lote_crudo.interacciones),
         "registros_rechazados": len(rechazados),
+        "persistencia_ok": persistido,
         "base_de_datos": resultado.get("db_resultado"),
         "paquete": paquete_final.model_dump(mode="json"),
     }
-    _guardar_respuesta(huella, respuesta)
+    if persistido:
+        _guardar_respuesta(huella, respuesta)
+    else:
+        # Sin cachear: el reintento de n8n vuelve a procesar y a intentar guardar, en vez de quedar
+        # marcado como duplicado sin que el lote exista en la base.
+        log_evento(
+            LOGGER, "lote procesado SIN persistir en la base de datos", huella=huella[:12],
+            estado_db=resultado_db.get("status"), detalle=resultado_db.get("detalle_error"),
+        )
     log_evento(
         LOGGER, "lote procesado", request_id=lote_crudo.request_id, huella=huella[:12],
         recibidos=len(lote_crudo.interacciones), rechazados=len(rechazados),

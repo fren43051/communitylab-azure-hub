@@ -211,7 +211,33 @@ def paso_base_datos(ctx: Contexto) -> str:
     stats = consultar_estadisticas_db()
     ok(f"Tablas communitylab_interacciones ({stats['total_interacciones_guardadas']}) y "
        f"communitylab_paquetes ({stats['total_paquetes_guardados']}) accesibles")
+    if not stats["total_interacciones_guardadas"] and not stats["total_paquetes_guardados"]:
+        aviso("Las tablas estan vacias: este paso solo prueba que existen. La persistencia se exige en el paso del webhook.")
     return motor
+
+
+def _exigir_filas_del_lote(periodo: str, cuerpo: dict) -> str:
+    """Asercion post-ejecucion: el lote enviado al webhook debe existir en la base (no basta con que haya tablas)."""
+    from src.storage.azure_db import _sesion, _sql
+
+    exigir(cuerpo.get("persistencia_ok") is True,
+           "La respuesta del webhook confirma persistencia_ok=true",
+           f"El webhook NO persistio en la base: {cuerpo.get('base_de_datos')}")
+    ids = [a["id"] for a in (cuerpo["paquete"].get("analisis_por_interaccion") or [])]
+    exigir(bool(ids), f"El paquete trae {len(ids)} analisis de interaccion para guardar",
+           "El paquete no trae analisis por interaccion: no hay nada que persistir")
+    with _sesion() as conn:
+        cur = conn.cursor()
+        cur.execute(_sql(conn, "SELECT COUNT(*) FROM communitylab_paquetes WHERE periodo_referencia = ?"), (periodo,))
+        paquetes = cur.fetchone()[0]
+        marcas = ",".join(["?"] * len(ids))
+        cur.execute(_sql(conn, f"SELECT COUNT(*) FROM communitylab_interacciones WHERE id IN ({marcas})"), tuple(ids))
+        interacciones = cur.fetchone()[0]
+    exigir(paquetes >= 1, f"Fila del paquete en la base (periodo {periodo}): {paquetes}",
+           f"Persistencia omitida: 0 filas en communitylab_paquetes para el periodo {periodo}")
+    exigir(interacciones == len(ids), f"Interacciones en la base: {interacciones}/{len(ids)}",
+           f"Persistencia incompleta: {interacciones} de {len(ids)} interacciones en communitylab_interacciones")
+    return f"{paquetes} paquete(s) y {interacciones} interaccion(es) en la base"
 
 
 def _cliente() -> httpx.Client:
@@ -266,13 +292,14 @@ def paso_webhook(ctx: Contexto) -> str:
         blob = (cuerpo["paquete"].get("almacenamiento_azure") or {})
         exigir(blob.get("status") == "guardado_con_exito", "Paquete guardado en Blob Storage desde la nube",
                f"Blob desde la nube: {blob}")
+        filas = _exigir_filas_del_lote(payload["periodo_referencia"], cuerpo)
 
         t0 = time.perf_counter()
         r2 = http.post(url, json=payload, headers=headers)
         exigir(r2.status_code == 200 and r2.json().get("duplicado") is True,
                f"Reenvio identico -> duplicado=true en {time.perf_counter() - t0:.2f} s (idempotencia)",
                f"El reenvio no fue detectado como duplicado: {r2.status_code}")
-    return "401 + procesado + idempotencia"
+    return f"401 + procesado + {filas} + idempotencia"
 
 
 def paso_panel(ctx: Contexto) -> str:

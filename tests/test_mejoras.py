@@ -13,12 +13,15 @@ from api import webhooks
 from api.main import app
 from src.config.logging_utils import FormatoJSON, sanitizar
 from src.ingestion.adaptador import adaptar_payload, hash_payload, normalizar_entrada
+from src.graph import nodes as nodos_grafo
 from src.ingestion.models import (
-    ActivosDistribucion, LoteInteraccionesCrudo, PaqueteDistribucion, PuntuacionRelevancia,
-    ResumenComunidad,
+    ActivosDistribucion, AnalisisInteraccion, LoteInteraccionesCrudo, PaqueteDistribucion,
+    PuntuacionRelevancia, ResumenComunidad,
 )
 from src.ingestion.validador import validar_lote_crudo
 from src.prompts.canal_prompts import PROMPT_ANALISIS, REGLAS_SEGURIDAD
+from src.storage import azure_db
+from src.storage.azure_db import persistir_en_db as _persistir_real
 from tests.conftest import SECRETO_WEBHOOK_DE_PRUEBA
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -103,20 +106,44 @@ def test_formato_json_emite_json_valido_y_sanitizado():
 
 
 # ---------------------------------------------------------------- webhook
+@pytest.fixture(autouse=True)
+def _sin_blob(monkeypatch):
+    """Blob Storage simulado; la base de datos NO se simula (SQLite temporal del conftest)."""
+    monkeypatch.setattr(
+        nodos_grafo, "subir_paquete_a_storage",
+        lambda paquete, periodo_referencia, sufijo: {
+            "status": "guardado_con_exito", "contenedor": "activos-marketing", "ruta_objeto": "prueba/borrador.json",
+        },
+    )
+
+
 class _GrafoFalso:
+    """Sustituye solo al LLM: el guardado usa el nodo real `nodo_guardar_storage` (persistencia incluida)."""
     llamadas = 0
 
     def invoke(self, estado):
         _GrafoFalso.llamadas += 1
+        analisis = [
+            AnalisisInteraccion(
+                id=i.id, autor=i.autor, canal=i.canal, tipo="feedback", texto=i.texto,
+                sentimiento="Positivo", temas=["x"],
+                puntuacion_relevancia=PuntuacionRelevancia(
+                    evidencia_explicita=2, utilidad_comunitaria=1, claridad_contexto=1),
+                motivo_seleccion="Comentario util para la comunidad", categoria_accion="faq_tip",
+            )
+            for i in estado["lote"].interacciones
+        ]
         paquete = PaqueteDistribucion(
             status="exito",
             resumen_comunidad=ResumenComunidad(
-                total_interacciones_procesadas=2, registros_validos=2, sentimiento_predominante="Neutral",
-                temas_principales=["x"],
+                total_interacciones_procesadas=len(analisis), registros_validos=len(analisis),
+                sentimiento_predominante="Neutral", temas_principales=["x"],
             ),
+            analisis_por_interaccion=analisis,
             activos_distribucion_generados=ActivosDistribucion(),
         )
-        return {"paquete_final": paquete}
+        guardado = nodos_grafo.nodo_guardar_storage({**estado, "paquete_final": paquete})
+        return {"paquete_final": guardado["paquete_final"], "db_resultado": guardado["db_resultado"]}
 
 
 def test_webhook_acepta_payload_plano_y_responde_duplicado_sin_reprocesar(monkeypatch):
@@ -157,8 +184,56 @@ def test_idempotencia_compartida_entre_replicas_via_base_de_datos(monkeypatch):
     assert _GrafoFalso.llamadas == 1
 
 
+def test_webhook_deja_filas_en_la_base_de_datos(monkeypatch):
+    """Asercion post-ejecucion: tras un lote real las tablas tienen las filas esperadas (no solo 'existen')."""
+    monkeypatch.setattr(webhooks, "GRAFO", _GrafoFalso())
+    webhooks._RESPUESTAS.clear()
+    antes = azure_db.consultar_estadisticas_db()
+    assert (antes["total_interacciones_guardadas"], antes["total_paquetes_guardados"]) == (0, 0)
+
+    r = TestClient(app).post(
+        "/api/webhooks/linkedin", json=PAYLOAD_PLANO, headers={"X-Webhook-Secret": SECRETO_WEBHOOK_DE_PRUEBA},
+    )
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert cuerpo["persistencia_ok"] is True
+    assert cuerpo["base_de_datos"]["status"] == "guardado_en_db"
+
+    despues = azure_db.consultar_estadisticas_db()
+    validas = cuerpo["registros_recibidos"] - cuerpo["registros_rechazados"]
+    assert validas == 2
+    assert despues["total_interacciones_guardadas"] == validas
+    assert despues["total_paquetes_guardados"] == 1
+    assert despues["ultimos_paquetes"][0]["estado"] == "pendiente"
+
+
+def test_webhook_avisa_y_no_cachea_si_no_se_pudo_persistir(monkeypatch):
+    """Si la base falla, la respuesta lo dice y el reintento vuelve a procesar y a guardar (no es 'duplicado')."""
+    monkeypatch.setattr(webhooks, "GRAFO", _GrafoFalso())
+    webhooks._RESPUESTAS.clear()
+    _GrafoFalso.llamadas = 0
+    cliente = TestClient(app)
+    cabeceras = {"X-Webhook-Secret": SECRETO_WEBHOOK_DE_PRUEBA}
+
+    monkeypatch.setattr(
+        nodos_grafo, "persistir_en_db",
+        lambda *a, **k: {"status": "error_db", "detalle_error": "base caida"},
+    )
+    r1 = cliente.post("/api/webhooks/linkedin", json=PAYLOAD_PLANO, headers=cabeceras)
+    assert r1.status_code == 200
+    assert r1.json()["persistencia_ok"] is False
+    assert azure_db.consultar_estadisticas_db()["total_paquetes_guardados"] == 0
+
+    monkeypatch.setattr(nodos_grafo, "persistir_en_db", _persistir_real)  # la base se recupera
+    r2 = cliente.post("/api/webhooks/linkedin", json=PAYLOAD_PLANO, headers=cabeceras)
+    assert r2.json()["duplicado"] is False
+    assert r2.json()["persistencia_ok"] is True
+    assert _GrafoFalso.llamadas == 2
+    stats = azure_db.consultar_estadisticas_db()
+    assert (stats["total_interacciones_guardadas"], stats["total_paquetes_guardados"]) == (2, 1)
+
+
 def test_idempotencia_expira_y_no_lanza_si_la_base_falla(monkeypatch):
-    from src.storage import azure_db
 
     assert azure_db.guardar_respuesta_idempotente("h1", {"a": 1}) is True
     assert azure_db.buscar_respuesta_idempotente("h1") == {"a": 1}

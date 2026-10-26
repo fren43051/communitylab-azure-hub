@@ -9,7 +9,7 @@
 [![Azure OpenAI](https://img.shields.io/badge/AI-Azure_OpenAI-74aa9c?style=for-the-badge&logo=openai&logoColor=white)](https://azure.microsoft.com/services/cognitive-services/openai-service/)
 [![Azure Container Apps](https://img.shields.io/badge/Deploy-Azure_Container_Apps-0078D4?style=for-the-badge&logo=docker&logoColor=white)](https://azure.microsoft.com/products/container-apps)
 [![Azure PostgreSQL](https://img.shields.io/badge/DB-Azure_PostgreSQL-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://azure.microsoft.com/products/postgresql)
-[![Tests Passing](https://img.shields.io/badge/Pytest-81_Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Tests Passing](https://img.shields.io/badge/Pytest-83_Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
 
 **CommunityLab** ingiere interacciones de comunidades digitales (Discord, Slack, foros, redes sociales, LinkedIn), las analiza y clasifica mediante modelos de Inteligencia Artificial orquestados con **LangGraph**, y genera automáticamente activos de marketing listos para publicar (posts de LinkedIn, destacados para newsletter semanal y sugerencias de FAQ).
 
@@ -29,7 +29,7 @@ El proyecto implementa una arquitectura empresarial en **Microsoft Azure** (grup
 * 🎬 **Recorrido:** Ingesta por webhook o Streamlit ➔ validación con Pydantic ➔ LangGraph con bifurcación condicional ➔ generación de activos ➔ persistencia en Azure Blob Storage y Base de Datos ➔ revisión humana.
 * ☁️ **Evidencia Azure:** El contenedor `activos-marketing` (cuenta de almacenamiento `communitylabfabian` en West US) almacena las versiones `borrador`, `aprobado` o `rechazado`. Cada escritura se comprueba con una lectura inmediata de verificación.
 * 🌐 **Desplegado en Azure:** la API (`communitylab-api`) y el panel Streamlit (`communitylab-panel`) corren en Azure Container Apps (ver [Despliegue en Azure](#️-despliegue-en-azure-docker--container-apps)).
-* 🧪 **Verificación automatizada:** **81 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM y persistencia.
+* 🧪 **Verificación automatizada:** **83 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM y persistencia (con recuento de filas en la base tras llamar al webhook).
 
 ---
 
@@ -493,6 +493,7 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 
 * **Payload plano:** el webhook y el cargador aceptan JSON sin `id` ni `metadata_origen` (`src/ingestion/adaptador.py`); un `tipo` desconocido pasa a `otro` y un registro corrupto se aísla sin tumbar el lote.
 * **Idempotencia:** un lote idéntico (SHA-256) devuelve la respuesta previa con `"duplicado": true`, sin volver a llamar al LLM. La respuesta se guarda en la tabla `communitylab_idempotencia` de la base (compartida entre réplicas, caduca a los 7 días con `IDEMPOTENCIA_TTL_SEGUNDOS`), con una caché en memoria como primer nivel y respaldo si la base falla.
+* **Persistencia verificada, no supuesta:** la respuesta del webhook incluye `persistencia_ok`. Si la base falla, el lote sigue en Blob pero `persistencia_ok` es `false`, se registra un error en el log y la respuesta **no** se cachea, así que el reintento de n8n vuelve a procesar y guardar en lugar de quedar como duplicado. `tests/test_mejoras.py` cuenta las filas de `communitylab_interacciones` y `communitylab_paquetes` tras llamar al webhook (el guardado usa el nodo real; solo se simulan el LLM y Blob), y `tests/verificacion_completa.py` falla si, tras el lote real, no están en PostgreSQL ni el paquete ni todas sus interacciones.
 * **Puntaje determinista:** el `total` de relevancia (0–6) lo suma el código, no el LLM.
 * **Prompts seguros:** los textos de miembros se tratan como datos no confiables; no se inventan hechos ni se publican datos personales. Cada paquete guarda `prompt_version` y el modelo usado.
 * **Logs estructurados:** JSON con datos sensibles redactados (`src/config/logging_utils.py`).
@@ -519,7 +520,7 @@ python tests/verificacion_completa.py --pausa 2 --con-agente --abrir-panel
 
 Comprueba: secretos de Key Vault, `pytest`, ingesta y aislamiento de registros corruptos, pipeline LangGraph con `gpt-5-mini`, Blob Storage (guardado y relectura), PostgreSQL, API desplegada, webhook (401 con secreto malo, lote real, idempotencia), panel Streamlit y agente de Foundry. Opciones: `--rapido` (sin pytest ni LLM), `--local` (API y panel en localhost), `--url-api` / `--url-panel`. El informe queda en `data/reporte_verificacion.json`. No imprime secretos.
 
-Cobertura de pruebas (**81 tests pasando al 100%**):
+Cobertura de pruebas (**83 tests pasando al 100%**):
 * **Login del panel:** sin sesión solo se ve el acceso, clave incorrecta, clave correcta, bloqueo tras 5 intentos y panel cerrado si faltan credenciales.
 * **Validación de Datos:** Aislamiento y filtrado de registros corruptos con Pydantic.
 * **Router de LangGraph:** Bifurcación condicional (`caso_exito` vs `faq`).
