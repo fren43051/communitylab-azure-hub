@@ -19,6 +19,7 @@ from src.graph.build_graph import construir_grafo
 from src.ingestion.adaptador import adaptar_payload, hash_payload
 from src.ingestion.models import LoteInteraccionesCrudo
 from src.ingestion.validador import validar_lote_crudo
+from src.storage.azure_db import buscar_respuesta_idempotente, guardar_respuesta_idempotente
 
 load_dotenv()
 
@@ -26,10 +27,19 @@ router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 GRAFO = construir_grafo()
 LOGGER = obtener_logger("communitylab.webhook")
 
-# Idempotencia: respuestas recientes por hash SHA-256 del lote (n8n reintenta ante timeouts).
+# Idempotencia: respuestas por hash SHA-256 del lote (n8n reintenta ante timeouts). La fuente compartida
+# entre replicas es la base de datos; esta cache en memoria es el primer nivel y el respaldo si la base falla.
 _MAX_IDEMPOTENCIA = 200
 _RESPUESTAS: "OrderedDict[str, dict]" = OrderedDict()
 _CANDADO = threading.Lock()
+
+
+def _recordar_en_memoria(huella: str, respuesta: dict) -> None:
+    with _CANDADO:
+        _RESPUESTAS[huella] = respuesta
+        _RESPUESTAS.move_to_end(huella)
+        while len(_RESPUESTAS) > _MAX_IDEMPOTENCIA:
+            _RESPUESTAS.popitem(last=False)
 
 
 def _buscar_respuesta(huella: str) -> dict | None:
@@ -37,15 +47,16 @@ def _buscar_respuesta(huella: str) -> dict | None:
         respuesta = _RESPUESTAS.get(huella)
         if respuesta is not None:
             _RESPUESTAS.move_to_end(huella)
-        return respuesta
+            return respuesta
+    respuesta = buscar_respuesta_idempotente(huella)
+    if respuesta is not None:
+        _recordar_en_memoria(huella, respuesta)
+    return respuesta
 
 
 def _guardar_respuesta(huella: str, respuesta: dict) -> None:
-    with _CANDADO:
-        _RESPUESTAS[huella] = respuesta
-        _RESPUESTAS.move_to_end(huella)
-        while len(_RESPUESTAS) > _MAX_IDEMPOTENCIA:
-            _RESPUESTAS.popitem(last=False)
+    _recordar_en_memoria(huella, respuesta)
+    guardar_respuesta_idempotente(huella, respuesta)
 
 
 def validar_secreto_webhook(x_webhook_secret: str | None) -> None:

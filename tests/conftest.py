@@ -34,6 +34,16 @@ from src.config import secrets as gestor_secretos
 
 
 @pytest.fixture(autouse=True)
+def aislar_base_de_datos(monkeypatch, tmp_path):
+    """Cada prueba usa su propio SQLite temporal: nunca toca data/communitylab.db ni PostgreSQL."""
+    from src.storage import azure_db
+
+    monkeypatch.setattr(azure_db, "DB_PATH", tmp_path / "prueba.db")
+    monkeypatch.delenv("DB_CONNECTION_STRING", raising=False)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def aislar_secretos(monkeypatch):
     """Fuerza el backend de entorno en cada prueba y vacía la caché de secretos."""
     monkeypatch.setenv("SECRETS_BACKEND", "env")

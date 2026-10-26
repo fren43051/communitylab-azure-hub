@@ -97,9 +97,9 @@ def _forzar_string(valor, fallback: str = "") -> str:
 
 def _concurrencia_analisis() -> int:
     try:
-        return max(1, int(os.getenv("ANALISIS_CONCURRENCIA", "8")))
+        return max(1, int(os.getenv("ANALISIS_CONCURRENCIA", "12")))
     except ValueError:
-        return 8
+        return 12
 
 
 def nodo_analizar(state: CommunityLabState) -> dict:
@@ -151,8 +151,12 @@ def nodo_generar_caso_exito(state: CommunityLabState) -> dict:
     mejor = max(candidatos, key=lambda a: a.score_relevancia)
 
     contexto = _contexto_de_apoyo(mejor.texto, state.get("curador"))
-    linkedin = _llm_json(PROMPT_LINKEDIN, f"Autor: {mejor.autor}\nTestimonio: {mejor.texto}{contexto}")
-    newsletter = _llm_json(PROMPT_NEWSLETTER, f"Autor: {mejor.autor}\nTestimonio: {mejor.texto}{contexto}")
+    entrada = f"Autor: {mejor.autor}\nTestimonio: {mejor.texto}{contexto}"
+    with ThreadPoolExecutor(max_workers=2) as pool:  # los dos activos son independientes
+        f_linkedin = pool.submit(_llm_json, PROMPT_LINKEDIN, entrada)
+        f_newsletter = pool.submit(_llm_json, PROMPT_NEWSLETTER, entrada)
+        linkedin = f_linkedin.result()
+        newsletter = f_newsletter.result()
 
     linkedin["titulo"] = _forzar_string(linkedin.get("titulo"))
     linkedin["cuerpo"] = _forzar_string(linkedin.get("cuerpo"))

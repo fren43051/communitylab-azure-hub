@@ -60,6 +60,12 @@ def get_llm(temperature: float = 0.4):
         kwargs = {}
         if not _es_modelo_de_razonamiento(deployment):
             kwargs["temperature"] = temperature
+        else:
+            # Menos tokens de razonamiento = respuestas ~2x mas rapidas (minimal | low | medium | high).
+            # Vacio o "default" deja el valor del modelo.
+            esfuerzo = os.getenv("LLM_REASONING_EFFORT", "low").strip().lower()
+            if esfuerzo and esfuerzo != "default":
+                kwargs["reasoning_effort"] = esfuerzo
 
         return AzureChatOpenAI(
             azure_endpoint=endpoint,

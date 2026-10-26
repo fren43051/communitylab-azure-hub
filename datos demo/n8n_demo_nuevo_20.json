@@ -1,0 +1,22 @@
+[
+  {"id":"n8n_n01","authorName":"Mariana_L","comment":"Conseguí mi primer puesto como analista de datos: en la entrevista final mostré el dashboard de Power BI que armé con los datasets de la comunidad.","createdAt":"2026-10-26T08:00:00Z"},
+  {"id":"n8n_n02","authorName":"Jorge_P","comment":"Terminé la ruta de LangChain y publiqué mi primer agente con memoria; ya responde con contexto de la conversación anterior.","createdAt":"2026-10-26T08:05:00Z"},
+  {"id":"n8n_n03","authorName":"Ximena_R","comment":"Aprobé el examen DP-900 con 870 puntos; los laboratorios guiados de la comunidad fueron clave para repasar Azure SQL y Cosmos DB.","createdAt":"2026-10-26T08:10:00Z"},
+  {"id":"n8n_n04","authorName":"Emilio_T","comment":"Migré el backend de mi proyecto a Azure Container Apps y el tiempo de respuesta bajó de 900 ms a 310 ms según las pruebas de carga.","createdAt":"2026-10-26T08:15:00Z"},
+  {"id":"n8n_n05","authorName":"Fernanda_C","comment":"Mi mentor revisó mi código y me ayudó a reducir la complejidad del módulo principal; ahora el pipeline pasa todas las pruebas en CI.","createdAt":"2026-10-26T08:20:00Z"},
+  {"id":"n8n_n06","authorName":"Oscar_V","comment":"Presenté en el meetup de la comunidad cómo automatizamos reportes con n8n y Azure; hubo más de 40 asistentes y varias preguntas.","createdAt":"2026-10-26T08:25:00Z"},
+  {"id":"n8n_n07","authorName":"Patricia_M","comment":"Cada día entiendo un poco más.","createdAt":"2026-10-26T08:30:00Z"},
+  {"id":"n8n_n08","authorName":"Hugo_S","comment":"Documenté paso a paso cómo configurar RBAC en una cuenta de almacenamiento y lo compartí en el canal de recursos para toda la cohorte.","createdAt":"2026-10-26T08:35:00Z"},
+  {"id":"n8n_n09","authorName":"Valentina_D","comment":"¿Recomiendan usar una cola de mensajes entre el webhook y el análisis con LLM, o es suficiente con procesar el lote de forma síncrona?","createdAt":"2026-10-26T08:40:00Z"},
+  {"id":"n8n_n10","authorName":"Ricardo_G","comment":"En Azure AI Search, ¿qué ventajas tiene la búsqueda híbrida frente a solo vectores cuando los documentos son cortos y técnicos?","createdAt":"2026-10-26T08:45:00Z"},
+  {"id":"n8n_n11","authorName":"Silvia_N","comment":"¿Cómo versionan los prompts de un pipeline en producción para poder comparar resultados entre versiones sin romper lo ya publicado?","createdAt":"2026-10-26T08:50:00Z"},
+  {"id":"n8n_n12","authorName":"Adrian_K","comment":"Para guardar el historial de decisiones humanas, ¿usarían una tabla relacional o un almacenamiento de documentos como Cosmos DB?","createdAt":"2026-10-26T08:55:00Z"},
+  {"id":"n8n_n13","authorName":"Lorena_B","comment":"¿Qué métricas usan para evaluar si un resumen generado por un LLM conserva los hechos del texto original?","createdAt":"2026-10-26T09:00:00Z"},
+  {"id":"n8n_n14","authorName":"Mateo_Z","comment":"Hola 👋","createdAt":"2026-10-26T09:05:00Z"},
+  {"id":"n8n_n15","authorName":"Camilo_Y","comment":"👍👍","createdAt":"2026-10-26T09:10:00Z"},
+  {"id":"n8n_n16","authorName":"Teresa_A","comment":"Mi despliegue en Container Apps se queda en estado Provisioning y revisé los logs, pero no aparece ningún error; llevo dos días con esto.","createdAt":"2026-10-26T09:15:00Z"},
+  {"id":"n8n_n17","authorName":"Nicolas_E","comment":"El pipeline de GitHub Actions falla al autenticarse en Azure con el service principal aunque renové el secreto ayer.","createdAt":"2026-10-26T09:20:00Z"},
+  {"id":"n8n_n18","authorName":"Daniel_U","comment":"No puedo acceder al canal privado de mentorías; mi invitación dice que expiró y el administrador no responde desde hace una semana.","createdAt":"2026-10-26T09:25:00Z"},
+  {"id":"n8n_n19","authorName":"Rosa_H","comment":"Ajusté el tamaño de lote y los reintentos, pero el endpoint de Azure OpenAI sigue devolviendo 429 en horas pico y mi demo se cae.","createdAt":"2026-10-26T09:30:00Z"},
+  {"id":"n8n_n20","authorName":"Bruno_F","comment":"Seguí la guía de identidad administrada al pie de la letra y el worker sigue sin poder leer los secretos del Key Vault en producción.","createdAt":"2026-10-26T09:35:00Z"}
+]

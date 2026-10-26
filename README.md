@@ -9,7 +9,7 @@
 [![Azure OpenAI](https://img.shields.io/badge/AI-Azure_OpenAI-74aa9c?style=for-the-badge&logo=openai&logoColor=white)](https://azure.microsoft.com/services/cognitive-services/openai-service/)
 [![Azure Container Apps](https://img.shields.io/badge/Deploy-Azure_Container_Apps-0078D4?style=for-the-badge&logo=docker&logoColor=white)](https://azure.microsoft.com/products/container-apps)
 [![Azure PostgreSQL](https://img.shields.io/badge/DB-Azure_PostgreSQL-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://azure.microsoft.com/products/postgresql)
-[![Tests Passing](https://img.shields.io/badge/Pytest-52_Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Tests Passing](https://img.shields.io/badge/Pytest-81_Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
 
 **CommunityLab** ingiere interacciones de comunidades digitales (Discord, Slack, foros, redes sociales, LinkedIn), las analiza y clasifica mediante modelos de Inteligencia Artificial orquestados con **LangGraph**, y genera automáticamente activos de marketing listos para publicar (posts de LinkedIn, destacados para newsletter semanal y sugerencias de FAQ).
 
@@ -29,7 +29,7 @@ El proyecto implementa una arquitectura empresarial en **Microsoft Azure** (grup
 * 🎬 **Recorrido:** Ingesta por webhook o Streamlit ➔ validación con Pydantic ➔ LangGraph con bifurcación condicional ➔ generación de activos ➔ persistencia en Azure Blob Storage y Base de Datos ➔ revisión humana.
 * ☁️ **Evidencia Azure:** El contenedor `activos-marketing` (cuenta de almacenamiento `communitylabfabian` en West US) almacena las versiones `borrador`, `aprobado` o `rechazado`. Cada escritura se comprueba con una lectura inmediata de verificación.
 * 🌐 **Desplegado en Azure:** la API (`communitylab-api`) y el panel Streamlit (`communitylab-panel`) corren en Azure Container Apps (ver [Despliegue en Azure](#️-despliegue-en-azure-docker--container-apps)).
-* 🧪 **Verificación automatizada:** **52 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM y persistencia.
+* 🧪 **Verificación automatizada:** **81 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM y persistencia.
 
 ---
 
@@ -140,6 +140,9 @@ CommunityLab Azure Hub/
 │   ├── benchmark_vault.py      # Medición de latencia y throughput de Key Vault y caché
 │   ├── azure_deploy.ps1        # Construye la imagen en ACR y despliega/actualiza las Container Apps
 │   ├── azure_pausar.ps1        # Pausa/reanuda servicios con coste continuo (pausar | reanudar | estado)
+│   ├── azure_n8n_deploy.ps1    # Despliega n8n (versión estable) como Container App con datos en PostgreSQL
+│   ├── n8n_rotar_api_key.ps1   # Prueba y guarda la API key de n8n en Key Vault y desactiva las antiguas
+│   ├── verificar_decision_db.py # Comprueba aprobar/rechazar contra la base de datos real
 │   ├── foundry_agent_chat.py   # Chat de consola con el agente de Azure AI Foundry
 │   ├── foundry_agent_actualizar.py  # Publica nueva versión del agente con las instrucciones del repo
 │   └── evaluar_prompts.py      # Mide la precisión del LLM contra el dataset etiquetado de 75 mensajes
@@ -405,7 +408,11 @@ python scripts/n8n_probar_callback.py     # prueba aprobar y rechazar contra htt
 
 Un n8n en `localhost` no es alcanzable desde las Container Apps: para el panel desplegado necesitas un túnel (ngrok o Cloudflare Tunnel) con `WEBHOOK_URL` en el contenedor de n8n, o llevar n8n a Azure. Al crear la credencial/secreto en el Vault, la URL del túnel va en `communitylab-n8n-approval-webhook`.
 
-**n8n local expuesto con ngrok (configuración actual):** el contenedor `N8N` se ejecuta con `WEBHOOK_URL` y `N8N_EDITOR_BASE_URL` apuntando al dominio fijo de ngrok (`https://vocal-sharing-tahr.ngrok-free.app/`), con los datos persistentes en `C:\n8n-data-nuevo` (montado en `/home/node/.n8n`; en Windows requiere `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false`) y `--restart unless-stopped`, con la credencial *Header Auth* «CommunityLab Webhook Secret» y los dos workflows de `docs/` importados. Los secretos `communitylab-n8n-ingest-webhook` (`.../webhook/linkedin-events`) y `communitylab-n8n-approval-webhook` (`.../webhook/communitylab-aprobacion`) del Vault usan ese dominio, así que el panel desplegado puede enviar a n8n y recibir el callback. Requiere el PC encendido, Docker Desktop y el endpoint de ngrok activo; si ngrok cambia el dominio, actualiza esos dos secretos. Comprobación: `curl https://vocal-sharing-tahr.ngrok-free.app/healthz` debe devolver `{"status":"ok"}`.
+**n8n en Azure (configuración actual):** `scripts/azure_n8n_deploy.ps1 -VersionN8n 2.45.4` crea la Container App `communitylab-n8n` (n8n estable, 1 vCPU / 2 GiB, 1 réplica) con sus datos en una base `n8n` del PostgreSQL y la clave de cifrado en el secreto `communitylab-n8n-encryption-key`. Apunta los secretos `communitylab-n8n-ingest-webhook` y `communitylab-n8n-approval-webhook` a su URL (`.../webhook/linkedin-events` y `.../webhook/communitylab-aprobacion`). Arranca vacío: crea la cuenta de propietario, la credencial *Header Auth* «CommunityLab Webhook Secret», importa los dos workflows de `docs/` (ya traen el guardado de ejecuciones activado) y actívalos. La API key de n8n se guarda con `.\scripts\n8n_rotar_api_key.ps1 -UrlN8n <URL>` (la prueba, la guarda en `communitylab-n8n-api-key` y desactiva las versiones antiguas). Coste aprox. 35-45 USD/mes; pausar PostgreSQL también apaga n8n. Los nodos solo se ven en verde en vivo con *Listen for test event* (`/webhook-test/`); con `/webhook/` se ven en la pestaña *Executions*.
+
+Datos demo en `datos demo/`: `n8n_demo_nuevo_20.json` (Requestly ➜ `POST .../webhook/linkedin-events`, `Content-Type: application/json`) y `panel_demo_nuevo_15.json` (carga manual en el panel con *Archivo JSON*). `python scripts/verificar_decision_db.py` comprueba contra la base que aprobar o rechazar actualiza la fila (`pendiente` ➜ `aprobado` ➜ `rechazado`).
+
+**Alternativa, n8n local expuesto con ngrok:** el contenedor `N8N` se ejecuta con `WEBHOOK_URL` y `N8N_EDITOR_BASE_URL` apuntando al dominio fijo de ngrok (`https://vocal-sharing-tahr.ngrok-free.app/`), con los datos persistentes en `C:\n8n-data-nuevo` (montado en `/home/node/.n8n`; en Windows requiere `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false`) y `--restart unless-stopped`, con la credencial *Header Auth* «CommunityLab Webhook Secret» y los dos workflows de `docs/` importados. Los secretos `communitylab-n8n-ingest-webhook` (`.../webhook/linkedin-events`) y `communitylab-n8n-approval-webhook` (`.../webhook/communitylab-aprobacion`) del Vault usan ese dominio, así que el panel desplegado puede enviar a n8n y recibir el callback. Requiere el PC encendido, Docker Desktop y el endpoint de ngrok activo; si ngrok cambia el dominio, actualiza esos dos secretos. Comprobación: `curl https://vocal-sharing-tahr.ngrok-free.app/healthz` debe devolver `{"status":"ok"}`.
 
 **Reparto de responsabilidades: panel = revisión manual, n8n = solo automático.**
 
@@ -420,7 +427,7 @@ Un n8n en `localhost` no es alcanzable desde las Container Apps: para el panel d
 * El panel **ya no envía lotes a n8n**: lo automático entra siempre por el webhook de n8n (`/webhook/linkedin-events`). Al decidir se guarda la versión `aprobado` / `rechazado`, se alimenta el agente y, si está configurado, se llama al callback de n8n.
 * El callback del panel a n8n necesita alcanzarlo: panel local con n8n en Docker funciona sin túnel; el panel en Azure no llega a un n8n en `localhost`.
 * El webhook de entrada tiene un límite de 100 interacciones por envío.
-* **Tiempos de espera:** el análisis de las interacciones se hace en paralelo (`ANALISIS_CONCURRENCIA`, 8 por defecto; súbela o bájala según los límites de tu cuota de Azure OpenAI). Así un lote de 75 termina en menos de 2 minutos y no supera los timeouts de n8n (150 s en el nodo HTTP) ni de la ingress de Azure (240 s). Si Azure OpenAI responde 429, baja la concurrencia.
+* **Tiempos de espera:** el análisis de las interacciones se hace en paralelo (`ANALISIS_CONCURRENCIA`, 12 por defecto; súbela o bájala según los límites de tu cuota de Azure OpenAI). Así un lote de 75 termina en menos de 2 minutos y no supera los timeouts de n8n (150 s en el nodo HTTP) ni de la ingress de Azure (240 s). Si Azure OpenAI responde 429, baja la concurrencia. Con modelos de razonamiento (`gpt-5*`, `o*`) se usa `LLM_REASONING_EFFORT=low` por defecto (`minimal`, `low`, `medium`, `high` o `default` para el valor del modelo): el análisis por comentario baja de ~5 s a ~2,7 s, y el post de LinkedIn y el newsletter se generan en paralelo. Un lote de 20 comentarios pasó de ~38 s a ~22 s.
 
 ### Pausar y reanudar para ahorrar coste
 
@@ -485,7 +492,7 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 ### Calidad y robustez
 
 * **Payload plano:** el webhook y el cargador aceptan JSON sin `id` ni `metadata_origen` (`src/ingestion/adaptador.py`); un `tipo` desconocido pasa a `otro` y un registro corrupto se aísla sin tumbar el lote.
-* **Idempotencia:** un lote idéntico (SHA-256) devuelve la respuesta previa con `"duplicado": true`, sin volver a llamar al LLM. Es una caché en memoria por réplica.
+* **Idempotencia:** un lote idéntico (SHA-256) devuelve la respuesta previa con `"duplicado": true`, sin volver a llamar al LLM. La respuesta se guarda en la tabla `communitylab_idempotencia` de la base (compartida entre réplicas, caduca a los 7 días con `IDEMPOTENCIA_TTL_SEGUNDOS`), con una caché en memoria como primer nivel y respaldo si la base falla.
 * **Puntaje determinista:** el `total` de relevancia (0–6) lo suma el código, no el LLM.
 * **Prompts seguros:** los textos de miembros se tratan como datos no confiables; no se inventan hechos ni se publican datos personales. Cada paquete guarda `prompt_version` y el modelo usado.
 * **Logs estructurados:** JSON con datos sensibles redactados (`src/config/logging_utils.py`).
@@ -512,7 +519,7 @@ python tests/verificacion_completa.py --pausa 2 --con-agente --abrir-panel
 
 Comprueba: secretos de Key Vault, `pytest`, ingesta y aislamiento de registros corruptos, pipeline LangGraph con `gpt-5-mini`, Blob Storage (guardado y relectura), PostgreSQL, API desplegada, webhook (401 con secreto malo, lote real, idempotencia), panel Streamlit y agente de Foundry. Opciones: `--rapido` (sin pytest ni LLM), `--local` (API y panel en localhost), `--url-api` / `--url-panel`. El informe queda en `data/reporte_verificacion.json`. No imprime secretos.
 
-Cobertura de pruebas (**52 tests pasando al 100%**):
+Cobertura de pruebas (**81 tests pasando al 100%**):
 * **Login del panel:** sin sesión solo se ve el acceso, clave incorrecta, clave correcta, bloqueo tras 5 intentos y panel cerrado si faltan credenciales.
 * **Validación de Datos:** Aislamiento y filtrado de registros corruptos con Pydantic.
 * **Router de LangGraph:** Bifurcación condicional (`caso_exito` vs `faq`).
@@ -524,3 +531,4 @@ Cobertura de pruebas (**52 tests pasando al 100%**):
 * **Adaptador y webhook:** JSON plano sin ids, tipos desconocidos, lotes duplicados (idempotencia) y registros corruptos aislados.
 * **Puntaje y prompts:** el `total` se calcula en código y los prompts incluyen reglas anti-inyección.
 * **Logs seguros:** redacción de correos, teléfonos y credenciales.
+* **Persistencia e idempotencia compartida:** guardado en PostgreSQL tras el lote, actualización de la fila al aprobar o rechazar y respuesta de lotes repetidos desde la tabla `communitylab_idempotencia` (las pruebas usan un SQLite temporal).

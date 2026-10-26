@@ -138,6 +138,43 @@ def test_webhook_acepta_payload_plano_y_responde_duplicado_sin_reprocesar(monkey
     assert _GrafoFalso.llamadas == 1
 
 
+def test_idempotencia_compartida_entre_replicas_via_base_de_datos(monkeypatch):
+    """Otra replica (memoria vacia) detecta el duplicado porque la respuesta esta en la base."""
+    monkeypatch.setattr(webhooks, "GRAFO", _GrafoFalso())
+    webhooks._RESPUESTAS.clear()
+    _GrafoFalso.llamadas = 0
+    client = TestClient(app)
+    cabeceras = {"X-Webhook-Secret": SECRETO_WEBHOOK_DE_PRUEBA}
+
+    r1 = client.post("/api/webhooks/linkedin", json=PAYLOAD_PLANO, headers=cabeceras)
+    assert r1.json()["duplicado"] is False
+
+    webhooks._RESPUESTAS.clear()  # simula una replica nueva o un reinicio
+    r2 = client.post("/api/webhooks/linkedin", json=PAYLOAD_PLANO, headers=cabeceras)
+    assert r2.status_code == 200
+    assert r2.json()["duplicado"] is True
+    assert r2.json()["huella"] == r1.json()["huella"]
+    assert _GrafoFalso.llamadas == 1
+
+
+def test_idempotencia_expira_y_no_lanza_si_la_base_falla(monkeypatch):
+    from src.storage import azure_db
+
+    assert azure_db.guardar_respuesta_idempotente("h1", {"a": 1}) is True
+    assert azure_db.buscar_respuesta_idempotente("h1") == {"a": 1}
+    assert azure_db.buscar_respuesta_idempotente("otra") is None
+
+    monkeypatch.setattr(azure_db, "TTL_IDEMPOTENCIA_SEGUNDOS", -10)
+    assert azure_db.buscar_respuesta_idempotente("h1") is None
+
+    def romper():
+        raise RuntimeError("base caida")
+
+    monkeypatch.setattr(azure_db, "obtener_conexion_db", romper)
+    assert azure_db.guardar_respuesta_idempotente("h2", {}) is False
+    assert azure_db.buscar_respuesta_idempotente("h2") is None
+
+
 # ---------------------------------------------------------------- dataset
 def test_dataset_de_validacion_tiene_cuotas_esperadas():
     datos = json.loads((RAIZ / "data" / "validation_ground_truth.json").read_text(encoding="utf-8"))

@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -102,10 +103,19 @@ def inicializar_tablas() -> None:
     );
     """
 
+    ddl_idempotencia = """
+    CREATE TABLE IF NOT EXISTS communitylab_idempotencia (
+        huella VARCHAR(64) PRIMARY KEY,
+        respuesta_json TEXT,
+        creado_epoch BIGINT
+    );
+    """
+
     with _sesion() as conn:
         cur = conn.cursor()
         cur.execute(ddl_interacciones)
         cur.execute(ddl_paquetes)
+        cur.execute(ddl_idempotencia)
         conn.commit()
         logger.info("Tablas inicializadas exitosamente en la base de datos.")
 
@@ -238,6 +248,50 @@ def persistir_en_db(
     except Exception as error:
         logger.error(f"No se pudo guardar en la base de datos: {error}")
         return {"status": "error_db", "detalle_error": str(error)[:300]}
+
+
+TTL_IDEMPOTENCIA_SEGUNDOS = int(os.getenv("IDEMPOTENCIA_TTL_SEGUNDOS", str(7 * 24 * 3600)))
+
+
+def buscar_respuesta_idempotente(huella: str) -> dict | None:
+    """Respuesta previa de un lote (compartida entre replicas). Devuelve None si no existe o la base falla."""
+    try:
+        inicializar_tablas()
+        minimo = int(time.time()) - TTL_IDEMPOTENCIA_SEGUNDOS
+        with _sesion() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                _sql(conn, "SELECT respuesta_json FROM communitylab_idempotencia WHERE huella = ? AND creado_epoch >= ?"),
+                (huella, minimo),
+            )
+            fila = cur.fetchone()
+        return json.loads(fila[0]) if fila else None
+    except Exception as error:
+        logger.warning(f"No se pudo consultar la idempotencia en la base: {error}")
+        return None
+
+
+def guardar_respuesta_idempotente(huella: str, respuesta: dict) -> bool:
+    """Guarda la respuesta de un lote para que cualquier replica detecte duplicados. Nunca lanza excepciones."""
+    try:
+        inicializar_tablas()
+        ahora = int(time.time())
+        with _sesion() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                _sql(conn, "DELETE FROM communitylab_idempotencia WHERE creado_epoch < ?"),
+                (ahora - TTL_IDEMPOTENCIA_SEGUNDOS,),
+            )
+            cur.execute(
+                _sql(conn, "INSERT INTO communitylab_idempotencia (huella, respuesta_json, creado_epoch) "
+                           "VALUES (?, ?, ?) ON CONFLICT(huella) DO NOTHING"),
+                (huella, json.dumps(respuesta, ensure_ascii=False, default=str), ahora),
+            )
+            conn.commit()
+        return True
+    except Exception as error:
+        logger.warning(f"No se pudo guardar la idempotencia en la base: {error}")
+        return False
 
 
 def consultar_estadisticas_db() -> dict[str, Any]:

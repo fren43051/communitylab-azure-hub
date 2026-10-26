@@ -91,6 +91,26 @@ La arquitectura integra:
 
 ---
 
+## 📅 Hito 7: idempotencia compartida, verificación en PostgreSQL y n8n en Azure (2026-10-26)
+* **Idempotencia compartida:** la respuesta de cada lote se guarda en la tabla `communitylab_idempotencia` (PostgreSQL), con la memoria como primer nivel. Un lote repetido se detecta aunque lo reciba otra réplica. Probado en la API desplegada: el segundo envío devolvió `duplicado: true`. 81 pruebas pasando; las pruebas usan un SQLite temporal (`tests/conftest.py`).
+* **Aprobar y rechazar vs PostgreSQL:** `scripts/verificar_decision_db.py` (mismo código que el panel) comprueba contra la base real que la fila pasa `pendiente` ➜ `aprobado` ➜ `rechazado` sin duplicarse. Resultado: todo OK. No se hizo el clic en el panel desplegado.
+* **Rotar la API key de n8n:** `scripts/n8n_rotar_api_key.ps1` pide la clave oculta, la prueba, la guarda en Key Vault y desactiva las versiones antiguas. La clave nueva solo se puede crear desde la interfaz de n8n.
+* **n8n en Azure (desplegado):** `scripts/azure_n8n_deploy.ps1 -VersionN8n 2.45.4` creó la Container App `communitylab-n8n` (n8n 2.45.4 estable, 1 vCPU / 2 GiB, 1 réplica) en `https://communitylab-n8n.ambitioussea-bdbb1302.westus.azurecontainerapps.io/`. Datos en la base `n8n` del PostgreSQL, clave de cifrado en el secreto `communitylab-n8n-encryption-key` y secretos `communitylab-n8n-ingest-webhook` / `communitylab-n8n-approval-webhook` apuntando a la URL nueva. `/healthz` responde 200. Arranca vacío: faltan los pasos manuales de abajo. El n8n local con ngrok sigue activo pero el panel ya llama al de Azure.
+* **Aviso:** al redeplegar, las apps quedaron con 0 réplicas (`Stopped`) pese a `min-replicas 1`; se arreglaron con `az containerapp revision restart`. PostgreSQL estaba detenido y hubo que iniciarlo.
+* **Clave del n8n local retirada:** en el Vault, `communitylab-n8n-api-key` tiene 3 versiones; las dos antiguas (la del n8n local `a1e45...` y `6c49c...`) están desactivadas y solo queda habilitada la del n8n de Azure (`4bce1...`). Key Vault no permite borrar versiones sueltas. El n8n local ya no responde por ngrok; si se enciende, hay que borrar su API key desde Settings ➜ n8n API.
+* **Nodos en verde:** los dos workflows (y los JSON de `docs/`) tienen `saveExecutionProgress`, `saveManualExecutions` y guardado de ejecuciones correctas y fallidas en `all`. Para verlos: Executions ➜ clic en una ejecución (nodos en verde, rojo si fallan) con *Auto refresh* activado; en vivo solo con ejecución manual (*Execute workflow*) o *Listen for test event* (`/webhook-test/`).
+* **Datos demo nuevos:** `datos demo/n8n_demo_nuevo_20.json` (20 comentarios, Requestly ➜ ingesta; probado: `procesado`, 20 interacciones, 38 s) y `datos demo/panel_demo_nuevo_15.json` (15 mensajes, carga manual en el panel).
+* **Requestly:** misma configuración que antes, solo cambia la URL a `https://communitylab-n8n.ambitioussea-bdbb1302.westus.azurecontainerapps.io/webhook/linkedin-events`. La cabecera `ngrok-skip-browser-warning` ya no hace falta.
+* **Velocidad:** los nodos de n8n tardan milisegundos (aprobación ~0,1 s; normalizar ~10 ms). Casi todo el tiempo era el nodo HTTP a la API, es decir `gpt-5-mini` razonando. Ahora `LLM_REASONING_EFFORT` (por defecto `low`; `default` restaura el anterior), `ANALISIS_CONCURRENCIA` pasó de 8 a 12 y el post de LinkedIn y el newsletter se generan en paralelo. Lote de 20 comentarios: de ~38 s a ~22 s con la misma clasificación (6 éxito, 6 FAQ, 3 descartar). Desplegado en API y panel.
+
+### ⏭️ Pendiente
+1. Crear la API key nueva en n8n, ejecutar `n8n_rotar_api_key.ps1` y eliminar la antigua en n8n.
+2. ~~Configurar el n8n de Azure~~ **Hecho (26 oct):** cuenta creada, workflows importados, credencial Header Auth «CommunityLab Webhook Secret» creada por API y asignada al nodo HTTP de la ingesta, ambos workflows activos. Probado: ingesta ➜ API de Azure ➜ `procesado` y guardado en PostgreSQL; callback aprobar ➜ `listo_para_publicar`, rechazar ➜ `solo_notificar` (HTTP 200). API key del n8n de Azure guardada en `communitylab-n8n-api-key`. Coste aprox. 35-45 USD/mes. Falta rotar esa key (se pegó en el chat) y borrar el lote de prueba `azure-n8n-1`.
+3. Borrar paquetes de prueba que quedan en Blob: `2026-10-21-Semana_Prueba_Mejoras`, `2026-10-21-demo-*`, `2026-10-25-demo-mixto-2026`, `2026-10-25-prueba-db`.
+4. Pausar PostgreSQL al terminar (`azure_pausar.ps1 -Accion pausar`).
+
+---
+
 ## 🛠️ Stack Tecnológico Integrado
 * **Lenguaje & Entorno:** Python 3.11 / uv / pip
 * **Cloud Provider:** Microsoft Azure

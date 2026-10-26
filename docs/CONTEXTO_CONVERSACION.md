@@ -76,7 +76,7 @@ proyecto Foundry, a la de la cuenta `foundry-fabian` y al usuario. Las dos Conta
 4. Valorar usar el agente de Foundry solo en el nodo de FAQ (requiere rol `Azure AI User` para las Container Apps y tocar `nodes.py`).
 5. Controlar costes: `azure_pausar.ps1 -Accion pausar` al dormir; o `--min-replicas 0`.
 6. Panel protegido solo con usuario/clave; para SSO activar Entra ID en la Container App.
-7. Idempotencia del webhook en memoria por réplica (no compartida).
+7. Idempotencia del webhook compartida entre réplicas en la tabla `communitylab_idempotencia` (memoria como primer nivel y respaldo).
 
 ## 6. Preferencias del usuario
 
