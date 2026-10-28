@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from src.config.logging_utils import log_evento, obtener_logger
 from src.graph.state import CommunityLabState
+from src.graph.foundry_agent import FoundryAgentLLM, nombre_agente_panel
 from src.graph.llm_provider import get_llm, nombre_modelo_activo
 from src.ingestion.models import (
     AnalisisInteraccion, PuntuacionRelevancia, ResumenComunidad, ActivosDistribucion,
@@ -34,8 +35,23 @@ from src.storage.azure_storage import subir_paquete_a_storage
 LOGGER = obtener_logger("communitylab.graph")
 
 
-def _llm_json(prompt_sistema: str, contenido_usuario: str, intentos: int = 3) -> dict:
-    llm = get_llm()
+def _texto_de_respuesta(contenido) -> str:
+    """El contenido puede ser texto o una lista de bloques (Claude): se concatenan solo los de tipo texto."""
+    if isinstance(contenido, str):
+        return contenido
+    if isinstance(contenido, list):
+        partes = []
+        for bloque in contenido:
+            if isinstance(bloque, str):
+                partes.append(bloque)
+            elif isinstance(bloque, dict) and bloque.get("type") == "text":
+                partes.append(str(bloque.get("text", "")))
+        return "".join(partes)
+    return ""
+
+
+def _llm_json(prompt_sistema: str, contenido_usuario: str, intentos: int = 3, llm=None) -> dict:
+    llm = llm or get_llm()
     ultimo_error = None
     for intento in range(intentos):
         try:
@@ -43,7 +59,7 @@ def _llm_json(prompt_sistema: str, contenido_usuario: str, intentos: int = 3) ->
                 {"role": "system", "content": prompt_sistema},
                 {"role": "user", "content": contenido_usuario},
             ])
-            texto = (respuesta.content or "").strip()
+            texto = _texto_de_respuesta(respuesta.content).strip()
             if texto.startswith("```"):
                 lineas = texto.splitlines()
                 if lineas and lineas[0].startswith("```"):
@@ -172,6 +188,11 @@ def nodo_generar_caso_exito(state: CommunityLabState) -> dict:
     ]}
 
 
+def _faq_con_agente() -> bool:
+    """La sugerencia de FAQ la redacta el agente de Claude de Foundry (FAQ_AGENTE=false lo desactiva)."""
+    return os.getenv("FAQ_AGENTE", "true").lower().strip() not in ("0", "false", "no", "off")
+
+
 def nodo_generar_faq(state: CommunityLabState) -> dict:
     candidatos = [a for a in state["analisis"] if a.categoria_accion == "faq_tip"]
     if not candidatos:
@@ -179,10 +200,16 @@ def nodo_generar_faq(state: CommunityLabState) -> dict:
     mejor = max(candidatos, key=lambda a: a.score_relevancia)
 
     contexto = _contexto_de_apoyo(mejor.texto, state.get("curador"))
-    faq = _llm_json(
-        PROMPT_FAQ,
-        f"Autor: {mejor.autor}\nCanal: {mejor.canal}\nPregunta: {mejor.texto}{contexto}",
-    )
+    entrada_faq = f"Autor: {mejor.autor}\nCanal: {mejor.canal}\nPregunta: {mejor.texto}{contexto}"
+    faq = None
+    if _faq_con_agente():
+        try:
+            faq = _llm_json(PROMPT_FAQ, entrada_faq, intentos=2, llm=FoundryAgentLLM(agent_name=nombre_agente_panel()))
+        except Exception as error:
+            log_evento(LOGGER, "el agente de Foundry no genero la FAQ, se usa el modelo del pipeline",
+                       error=str(error)[:300])
+    if faq is None:
+        faq = _llm_json(PROMPT_FAQ, entrada_faq)
     faq["tema"] = _forzar_string(faq.get("tema"))
     faq["origen"] = _forzar_string(
         faq.get("origen"), fallback=f"Duda planteada por {mejor.autor} en el canal {mejor.canal}",

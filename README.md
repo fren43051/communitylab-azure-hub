@@ -16,7 +16,7 @@
 El proyecto implementa una arquitectura empresarial en **Microsoft Azure** (grupo de recursos `foundry-fabian`, región `westus`):
 1. 🔐 **Azure Key Vault (`foundry-vault1`):** Gestión centralizada y cifrada de todos los secretos y credenciales (API keys de Azure OpenAI, cadena de PostgreSQL y token de webhook) con autenticación nativa vía identidad administrada / `DefaultAzureCredential` / Azure CLI y caché ultrarrápida en memoria.
 2. 📦 **Azure Blob Storage (`communitylabfabian`):** Almacenamiento inmutable de paquetes de distribución JSON como Data Lake (versiones `borrador`, `aprobado` y `rechazado`) con confirmación de lectura post-escritura.
-3. 🧠 **Azure OpenAI Service / AI Foundry:** Motor LLM predeterminado (`gpt-5-mini`) para análisis semántico, extracción de temas y generación de activos. Opcionalmente, un **agente de Foundry** con instrucciones, base de conocimiento (Azure AI Search), búsqueda web y memoria.
+3. 🧠 **Microsoft Foundry (Azure AI Foundry):** Motor LLM predeterminado: **Claude Sonnet 5** (`claude-sonnet-5`, desplegado en `foundry-fabian`; `gpt-5-mini` sigue disponible con `LLM_PROVIDER=azure`) para análisis semántico, extracción de temas y generación de activos. Opcionalmente, un **agente de Foundry** con instrucciones, base de conocimiento (Azure AI Search), búsqueda web y memoria.
 4. 🗄️ **Azure Database for PostgreSQL (`communitylab-pg-fabian`):** Trazabilidad de interacciones y decisiones de curaduría humana en tablas SQL (`communitylab_interacciones`, `communitylab_paquetes`). En local se usa SQLite automáticamente.
 5. ⚡ **API HTTP con Webhooks (Azure Container Apps):** Ingesta automática en tiempo real integrada con **n8n**.
 6. 🧑‍⚖️ **Human-in-the-Loop (HITL) (Azure Container Apps):** Panel interactivo en Streamlit con **login (usuario y clave en Key Vault)**, para curaduría, edición y aprobación/rechazo humano antes de publicar.
@@ -29,7 +29,7 @@ El proyecto implementa una arquitectura empresarial en **Microsoft Azure** (grup
 * 🎬 **Recorrido:** Ingesta por webhook o Streamlit ➔ validación con Pydantic ➔ LangGraph con bifurcación condicional ➔ generación de activos ➔ persistencia en Azure Blob Storage y Base de Datos ➔ revisión humana.
 * ☁️ **Evidencia Azure:** El contenedor `activos-marketing` (cuenta de almacenamiento `communitylabfabian` en West US) almacena las versiones `borrador`, `aprobado` o `rechazado`. Cada escritura se comprueba con una lectura inmediata de verificación.
 * 🌐 **Desplegado en Azure:** la API (`communitylab-api`) y el panel Streamlit (`communitylab-panel`) corren en Azure Container Apps (ver [Despliegue en Azure](#️-despliegue-en-azure-docker--container-apps)).
-* 🧪 **Verificación automatizada:** **94 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM, persistencia (con recuento de filas en la base tras llamar al webhook), ids de interacción sin colisión y autenticación de los Webhook de n8n.
+* 🧪 **Verificación automatizada:** **110 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM, proveedor Claude en Foundry, agente de Claude del panel (FAQ con respaldo y lote compartido con su base), persistencia (con recuento de filas en la base tras llamar al webhook), ids de interacción sin colisión y autenticación de los Webhook de n8n.
 
 ---
 
@@ -172,6 +172,7 @@ CommunityLab Azure Hub/
 ├── tests/
 │   ├── conftest.py             # Fixtures de pruebas aisladas
 │   ├── test_azure_db.py        # Pruebas del conector de base de datos Azure
+│   ├── test_llm_provider.py    # Proveedor Claude en Foundry (sin temperatura) y lectura de respuestas en bloques
 │   ├── test_mejoras.py         # Adaptador, puntaje, logs seguros, idempotencia y dataset
 │   ├── test_n8n_workflows.py   # Header Auth de los Webhook de n8n e ids deterministas del nodo de ingesta
 │   ├── test_panel.py           # Login del panel (sin sesión, clave mala, bloqueo) y carga de demo
@@ -220,7 +221,7 @@ Copia la plantilla `.env.example` para crear tu `.env`:
 cp .env.example .env
 ```
 
-El archivo `.env` ya viene preparado para conectarse a Azure Key Vault (`foundry-vault1`) y Azure OpenAI (`gpt-5-mini`).
+El archivo `.env` ya viene preparado para conectarse a Azure Key Vault (`foundry-vault1`) y a Claude Sonnet 5 en Foundry (`claude-sonnet-5`).
 
 Variables relacionadas con Azure:
 
@@ -228,9 +229,11 @@ Variables relacionadas con Azure:
 |---|---|
 | `SECRETS_BACKEND` | `azure-keyvault` (por defecto) o `env` (local/offline) |
 | `AZURE_KEYVAULT_NAME` / `AZURE_KEYVAULT_URL` | Key Vault del que se leen los secretos |
-| `LLM_PROVIDER` | `azure` (Azure OpenAI), `foundry` (agente de Foundry), `openai`, `gemini`, `claude` |
-| `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_DEPLOYMENT` / `AZURE_OPENAI_API_VERSION` | Modelo `gpt-5-mini` |
+| `LLM_PROVIDER` | `azure-claude` (Claude Sonnet 5 en Foundry), `azure` (Azure OpenAI), `foundry` (agente de Foundry), `openai`, `gemini`, `anthropic` |
+| `AZURE_CLAUDE_DEPLOYMENT` / `AZURE_CLAUDE_ENDPOINT` | Despliegue de Claude (`claude-sonnet-5`) y, opcional, endpoint propio; por defecto usa `AZURE_OPENAI_ENDPOINT` + `/anthropic` y la misma clave. Claude no admite `temperature`, por eso no se envía |
+| `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_DEPLOYMENT` / `AZURE_OPENAI_API_VERSION` | Endpoint del recurso y modelo `gpt-5-mini` (solo con `LLM_PROVIDER=azure`) |
 | `FOUNDRY_PROJECT_ENDPOINT` / `FOUNDRY_AGENT_NAME` | Proyecto y agente de Foundry (solo con `LLM_PROVIDER=foundry`) |
+| `FOUNDRY_PANEL_AGENT_NAME` / `FAQ_AGENTE` | Agente de Claude Sonnet 5 que usa el panel (por defecto `plucky-agent-xdnw3tr1qw`, ya existente en Foundry) y que redacta las FAQ; `FAQ_AGENTE=false` las genera con el modelo del pipeline |
 | `AZURE_STORAGE_ACCOUNT` / `AZURE_STORAGE_CONTAINER` | Cuenta y contenedor de Blob Storage |
 | `WEBHOOK_SECRET` / `WEBHOOK_MAX_ITEMS` | Seguridad y límite del webhook (en Azure el secreto viene de Key Vault) |
 | `PANEL_URL` | (Opcional) URL del panel; la página de inicio de la API enlaza a ella |
@@ -265,7 +268,7 @@ python scripts/foundry_agent_chat.py "Hola"      # chat de consola
 * Autenticación por **Entra ID** (`az login`); la API key del recurso no sirve con `azure-ai-projects`. No guardes claves en el repositorio.
 * Si la base de conocimiento (Azure AI Search `proj-default-srch-32y7`, solo RBAC) devuelve **403**, asigna `Search Index Data Reader` y `Search Service Contributor` sobre el servicio de búsqueda a la identidad administrada del **proyecto** Foundry (y a la de la cuenta `foundry-fabian`).
 * En Windows, si `DefaultAzureCredential` no encuentra la sesión, el cliente usa Azure CLI primero (`az login`).
-* Nota: el agente aplica sus propias instrucciones; para el pipeline JSON de LangGraph, `LLM_PROVIDER=azure` sigue siendo la opción más estricta.
+* Nota: el agente aplica sus propias instrucciones; para el pipeline JSON de LangGraph, `LLM_PROVIDER=azure-claude` (o `azure`) sigue siendo la opción más estricta.
 * Las instrucciones del agente viven en `src/prompts/foundry_agent_instructions.md`. Para publicarlas como nueva versión en Foundry (conservando herramientas, conocimiento y memoria): `python scripts/foundry_agent_actualizar.py` (`--dry-run` para solo comprobar).
 
 #### Memoria y base de conocimiento del agente (aprendizaje continuo)
@@ -273,6 +276,8 @@ python scripts/foundry_agent_chat.py "Hola"      # chat de consola
 * **Generación con contexto:** al crear posts, newsletter y FAQ, el pipeline busca en la base de conocimiento (búsqueda híbrida texto + vector sobre Azure AI Search) y en la memoria del curador, y añade ese contexto al prompt (`src/knowledge/`).
 * **Ciclo de aprendizaje:** al aprobar en el panel, el contenido se indexa en la base de conocimiento; cada decisión (aprobada o rechazada, con su motivo) se guarda en la memoria del curador (`scope` = `curador-<alias>`). Si Azure falla, la decisión igual queda guardada y el panel avisa.
 * **Chat en el panel:** sección «Asistente de curaduría» con acciones rápidas (reescribir, ¿ya publicamos algo parecido?, verificar datos con la web, temas que se repiten). Conserva el hilo de conversación y consume créditos de Azure en cada pregunta.
+* **Agente de Claude en el panel y en las FAQ:** el chat y la sugerencia de FAQ usan el agente de Claude Sonnet 5 que ya existe en Foundry (`FOUNDRY_PANEL_AGENT_NAME`, por defecto `plucky-agent-xdnw3tr1qw`); si no responde, la FAQ se genera con el modelo del pipeline. Como ese agente solo trae instrucciones genéricas, el código le envía las instrucciones del proyecto (primer turno) y, en cada turno, fragmentos de la base de conocimiento y la memoria del curador.
+* **Compartir el lote con el agente:** al pulsar «Procesar y generar activos» el panel muestra «Compartiendo con el agente · enriqueciendo su base de conocimientos» e indexa las interacciones útiles del lote (sin el nombre del autor, rotuladas como NO publicadas; máximo `KB_LOTE_MAX`, 30 por defecto). Los ids son estables: reprocesar el mismo lote no duplica fragmentos. Solo lo aprobado se marca como publicado.
 * **Cargar documentación:** `python scripts/foundry_kb_sembrar.py` (`--dry-run` para solo contar) indexa el README, `docs/` y las instrucciones del agente. Es idempotente.
 * **Variables opcionales:** `KB_ENABLED=false` y `MEMORY_ENABLED=false` las desactivan (las pruebas las desactivan). La memoria puede tardar unos 10–30 s en ser consultable tras guardarse.
 * **Permisos en Azure (Container Apps):** la identidad administrada necesita `Foundry User` (antes llamado `Azure AI User`) sobre el proyecto Foundry (`scripts/azure_deploy.ps1` ya asigna estos roles y avisa si alguno falla), `Search Index Data Contributor` sobre `proj-default-srch-32y7` y `Cognitive Services OpenAI User` sobre la cuenta `foundry-fabian` (embeddings). En local basta `az login`.
@@ -343,7 +348,7 @@ Todo el proyecto corre en el grupo de recursos `foundry-fabian` (región `westus
 | Container App (API) | `communitylab-api` | FastAPI / webhooks (puerto 8000) |
 | Container App (panel) | `communitylab-panel` | Streamlit HITL (puerto 8501) |
 | Log Analytics | `communitylab-logs` | Logs de las Container Apps |
-| Azure AI Foundry | `foundry-fabian` / proyecto `proj-default` | Modelo `gpt-5-mini` y agente `helpful-agent-g16y9rzhd8` |
+| Azure AI Foundry | `foundry-fabian` / proyecto `proj-default` | Modelos `claude-sonnet-5` (por defecto) y `gpt-5-mini`, y agente `helpful-agent-g16y9rzhd8` |
 | Azure AI Search | `proj-default-srch-32y7` | Base de conocimiento `knowledgebase748` del agente (creada por Foundry) |
 
 #### URLs públicas
@@ -467,7 +472,7 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 | Log Analytics | PerGB2018, 30 días | 0–3 USD |
 | Blob Storage / Key Vault | Estándar, uso bajo | < 1 USD cada uno |
 | Azure AI Search | Serverless (base de conocimiento) | Variable según uso |
-| Foundry / `gpt-5-mini` | Pago por tokens | Variable según uso |
+| Foundry / `claude-sonnet-5` | Pago por tokens | Variable según uso |
 | Bing Grounding (búsqueda web del agente) | Por consulta | Variable según uso |
 
 **Total fijo aproximado: 50–60 USD/mes** (55–70 USD con uso moderado de IA y búsqueda). Para reducirlo: usa `azure_pausar.ps1`, pon `--min-replicas 0` en las apps, o consulta el presupuesto mensual de **60 USD** (`communitylab-60usd`, a nivel de suscripción), que avisa por correo al 50 %, 80 % y 100 % del gasto real y al 100 % del previsto. El gasto real se ve en *Cost Management ➜ Cost analysis* filtrando por el grupo `foundry-fabian` (los datos tardan ~24 h).
@@ -502,6 +507,7 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 * **Prompts seguros:** los textos de miembros se tratan como datos no confiables; no se inventan hechos ni se publican datos personales. Cada paquete guarda `prompt_version` y el modelo usado.
 * **Logs estructurados:** JSON con datos sensibles redactados (`src/config/logging_utils.py`).
 * **Evaluación con dataset etiquetado:** `python scripts/evaluar_prompts.py --n 75` mide categoría, sentimiento, soporte y relevancia sobre `data/validation_ground_truth.json` (evaluación completa con `gpt-5-mini` y prompts v2.0: **73 de 75 mensajes evaluados**, 82,2 % categoría, 84,9 % sentimiento, 95,9 % soporte y error medio de relevancia 0,92 sobre 6; los 2 restantes los bloqueó el filtro de contenido de Azure OpenAI y el pipeline los deja para revisión manual; informe en `data/eval_completa.json`).
+* **Evaluación con Claude Sonnet 5 (28 oct, `LLM_PROVIDER=azure-claude`, prompts v2.0, 75 de 75 mensajes evaluados):** 65,3 % categoría, 81,3 % sentimiento, 98,7 % soporte y error medio de relevancia 0,8. Es peor que `gpt-5-mini` en categoría: Claude acierta casi todas las dificultades (24 de 25) pero clasifica 11 logros como FAQ y descarta 5 logros y 9 dudas. La cifra de 82,2 % de arriba corresponde a `gpt-5-mini`, no a Claude; el prompt de análisis aún no se ha ajustado para Claude.
 * Más detalle en `docs/ARQUITECTURA.md` y `docs/CONTRIBUTING.md`.
 
 ---
@@ -524,7 +530,7 @@ python tests/verificacion_completa.py --pausa 2 --con-agente --abrir-panel
 
 Comprueba: secretos de Key Vault, `pytest`, ingesta y aislamiento de registros corruptos, pipeline LangGraph con `gpt-5-mini`, Blob Storage (guardado y relectura), PostgreSQL, API desplegada, webhook (401 con secreto malo, lote real, idempotencia), panel Streamlit y agente de Foundry. Opciones: `--rapido` (sin pytest ni LLM), `--local` (API y panel en localhost), `--url-api` / `--url-panel`. El informe queda en `data/reporte_verificacion.json`. No imprime secretos.
 
-Cobertura de pruebas (**94 tests pasando al 100%**):
+Cobertura de pruebas (**110 tests pasando al 100%**):
 * **Login del panel:** sin sesión solo se ve el acceso, clave incorrecta, clave correcta, bloqueo tras 5 intentos y panel cerrado si faltan credenciales.
 * **Validación de Datos:** Aislamiento y filtrado de registros corruptos con Pydantic.
 * **Router de LangGraph:** Bifurcación condicional (`caso_exito` vs `faq`).

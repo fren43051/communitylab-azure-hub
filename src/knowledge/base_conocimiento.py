@@ -30,6 +30,8 @@ INDICE = "ks-file-406-index"
 ENDPOINT_EMBEDDINGS = "https://foundry-fabian.openai.azure.com"
 DEPLOYMENT_EMBEDDINGS = "text-embedding-3-small"
 ETIQUETA_APROBADO = "communitylab-aprobado"
+ETIQUETA_LOTE = "communitylab-lote"
+MAX_FRAGMENTOS_LOTE = 30
 
 
 def kb_activa() -> bool:
@@ -136,6 +138,40 @@ def paquete_a_documentos(paquete, periodo_referencia: str, revisor: str, comenta
     return documentos
 
 
+def analisis_a_documentos(analisis: list, periodo_referencia: str, maximo: Optional[int] = None) -> list[dict]:
+    """Convierte las interacciones analizadas de un lote (aun no publicadas) en fragmentos para el agente.
+
+    Se omiten las descartadas y las que fallaron al analizar; no se guarda el nombre del autor.
+    Quedan rotuladas como NO publicadas para que el agente no las confunda con lo aprobado.
+    """
+    if maximo is None:
+        try:
+            maximo = int(os.getenv("KB_LOTE_MAX", str(MAX_FRAGMENTOS_LOTE)))
+        except ValueError:
+            maximo = MAX_FRAGMENTOS_LOTE
+    utiles = [
+        a for a in analisis
+        if a.categoria_accion != "descartar" and "analisis_no_disponible" not in (a.temas or [])
+    ]
+    utiles.sort(key=lambda a: a.score_relevancia, reverse=True)
+    documentos = []
+    for a in utiles[:max(0, maximo)]:
+        temas = ", ".join(a.temas) if a.temas else "sin temas"
+        contenido = (
+            f"[Interaccion de la comunidad analizada, aun NO publicada] Categoria: {a.categoria_accion}. "
+            f"Sentimiento: {a.sentimiento}.\n{a.texto[:1500]}\n\nPeriodo {periodo_referencia}. Temas: {temas}."
+        )
+        uid = "cl-" + hashlib.sha256(f"{periodo_referencia}|{a.id}|{a.texto}".encode("utf-8")).hexdigest()[:32]
+        documentos.append({
+            "uid": uid,
+            "snippet_parent_id": f"{ETIQUETA_LOTE}/{periodo_referencia}/{a.id}",
+            "snippet": contenido,
+            "h1_header": "CommunityLab - interaccion analizada",
+            "metadata_storage_path": f"{ETIQUETA_LOTE}/{periodo_referencia}/{a.id}.md",
+        })
+    return documentos
+
+
 def indexar_documentos(documentos: list[dict], lote: int = 16) -> dict:
     """Calcula los vectores y sube los documentos al indice (mergeOrUpload). Lanza excepcion si falla."""
     import requests
@@ -166,6 +202,22 @@ def publicar_aprobado(paquete, periodo_referencia: str, revisor: str, comentario
         return resultado
     except Exception as error:
         log_evento(LOGGER, "no se pudo indexar en la base de conocimiento", error=str(error)[:300])
+        return {"status": "error", "detalle": str(error)[:300], "documentos": 0}
+
+
+def compartir_lote(analisis: list, periodo_referencia: str) -> dict:
+    """Comparte con el agente las interacciones analizadas del lote (enriquece su base). Nunca lanza excepciones."""
+    if not kb_activa():
+        return {"status": "omitido", "detalle": "KB_ENABLED=false", "documentos": 0}
+    try:
+        documentos = analisis_a_documentos(analisis, periodo_referencia)
+        if not documentos:
+            return {"status": "omitido", "detalle": "El lote no tiene interacciones utiles para compartir", "documentos": 0}
+        resultado = indexar_documentos(documentos)
+        log_evento(LOGGER, "lote compartido con la base de conocimiento", documentos=len(documentos))
+        return resultado
+    except Exception as error:
+        log_evento(LOGGER, "no se pudo compartir el lote con la base de conocimiento", error=str(error)[:300])
         return {"status": "error", "detalle": str(error)[:300], "documentos": 0}
 
 

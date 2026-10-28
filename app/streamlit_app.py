@@ -23,9 +23,9 @@ from src.ingestion.loader import cargar_json
 from src.ingestion.models import LoteInteraccionesCrudo
 from src.ingestion.validador import validar_lote_crudo
 from src.graph.build_graph import construir_grafo
-from src.graph.foundry_agent import FoundryAgentClient, limpiar_citas
+from src.graph.foundry_agent import FoundryAgentClient, limpiar_citas, mensaje_con_contexto, nombre_agente_panel
 from src.integraciones.n8n import resultado_desde_paquete
-from src.knowledge.memoria_agente import recuperar_memorias
+from src.knowledge.base_conocimiento import compartir_lote
 from src.storage.azure_storage import leer_paquete_de_storage, listar_borradores
 from src.storage.revision import (
     aplicar_decision_revision, persistir_decision_en_storage, registrar_aprendizaje,
@@ -120,7 +120,7 @@ def _limpiar_resultado() -> None:
     st.session_state.pop("resultado", None)
     st.session_state.pop("decision_aplicada", None)
     st.session_state.pop("aviso_n8n", None)
-    for clave in ("titulo_li", "copy_li", "titular_nl", "resumen_nl", "tema_faq", "origen_faq"):
+    for clave in ("titulo_li", "copy_li", "titular_nl", "resumen_nl", "tema_faq", "origen_faq", "compartido_agente"):
         st.session_state.pop(clave, None)
 
 
@@ -226,7 +226,8 @@ if lote_validado:
 
     if procesar:
         try:
-            with st.spinner("Analizando interacciones y generando activos..."):
+            with st.status("Procesando el lote...", expanded=True) as progreso:
+                st.write("🔎 Analizando interacciones y generando activos (FAQ con el agente de Claude)...")
                 grafo = construir_grafo()
                 estado_inicial = {
                     "lote": lote_validado, "rechazados": rechazados, "analisis": [],
@@ -234,8 +235,12 @@ if lote_validado:
                     "curador": nombre_revisor or st.session_state.get("usuario"),
                 }
                 resultado = grafo.invoke(estado_inicial)
+                st.write("🤝 Compartiendo con el agente · enriqueciendo su base de conocimientos...")
+                compartido = compartir_lote(resultado.get("analisis", []), lote_validado.periodo_referencia)
+                progreso.update(label="Lote procesado y compartido con el agente", state="complete", expanded=False)
             _limpiar_resultado()
             st.session_state["resultado"] = resultado
+            st.session_state["compartido_agente"] = compartido
             st.rerun()
         except Exception as exc:
             st.error(f"Error al procesar el lote: {exc}")
@@ -248,6 +253,20 @@ if "resultado" in st.session_state:
     meta = paquete.metadatos_ejecucion
 
     st.success("Procesamiento completado")
+    compartido = st.session_state.get("compartido_agente")
+    if compartido:
+        if compartido.get("status") == "indexado":
+            st.caption(
+                f"🤝 Compartido con el agente: {compartido.get('documentos', 0)} fragmento(s) del lote "
+                "enriquecen su base de conocimientos."
+            )
+        elif compartido.get("status") == "error":
+            st.warning(
+                "No se pudo compartir el lote con el agente (revisa permisos en Azure). "
+                f"El procesamiento sí terminó. Detalle: {compartido.get('detalle')}"
+            )
+        else:
+            st.caption(f"🤝 No se compartió con el agente: {compartido.get('detalle')}.")
     estilos.tarjetas([
         ("Procesadas", resumen.total_interacciones_procesadas, ""),
         ("Válidas", resumen.registros_validos, "ok"),
@@ -428,13 +447,13 @@ if "resultado" in st.session_state:
 # ------------------------------------------------------------------ asistente (agente de Foundry)
 def _preguntar_al_agente(mensaje: str) -> str:
     curador = nombre_revisor or st.session_state.get("usuario")
-    memorias = recuperar_memorias(curador, mensaje, max_items=4)
-    prefijo = (
-        "Preferencias previas del curador:\n- " + "\n- ".join(memorias) + "\n\n" if memorias else ""
-    )
-    with FoundryAgentClient() as cliente:
-        cliente.conversacion_id = st.session_state.get("agente_conversacion")
-        texto = cliente.preguntar(prefijo + mensaje)
+    conversacion = st.session_state.get("agente_conversacion")
+    # El agente de Claude solo trae instrucciones genericas: en el primer turno se le dan las del proyecto,
+    # y en cada turno la base de conocimiento y la memoria del curador.
+    consulta = mensaje_con_contexto(mensaje, curador, con_instrucciones=conversacion is None)
+    with FoundryAgentClient(agent_name=nombre_agente_panel()) as cliente:
+        cliente.conversacion_id = conversacion
+        texto = cliente.preguntar(consulta)
         st.session_state["agente_conversacion"] = cliente.conversacion_id
     return limpiar_citas(texto)
 
@@ -449,10 +468,10 @@ def _enviar_al_agente(mensaje: str, visible: str | None = None) -> None:
         historial.append(("assistant", f"⚠️ No pude consultar al agente: {exc}"))
 
 
-estilos.seccion("💬 Asistente de curaduría (agente de Foundry)")
+estilos.seccion("💬 Asistente de curaduría (agente de Foundry · Claude Sonnet 5)")
 st.caption(
-    "Usa la base de conocimiento, la memoria del curador, la búsqueda web y el intérprete de código del agente. "
-    "Cada pregunta consume créditos de Azure."
+    "Usa el agente de Claude de Foundry con la base de conocimiento, la memoria del curador, la búsqueda web y el "
+    "intérprete de código. Cada pregunta consume créditos de Azure."
 )
 
 acciones = {}

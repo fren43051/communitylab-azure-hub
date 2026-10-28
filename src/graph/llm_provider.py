@@ -1,8 +1,8 @@
 """
 Selector de proveedor LLM para CommunityLab en Microsoft Azure.
 
-Permite alternar entre Azure OpenAI (predeterminado), OpenAI directo, Gemini y Claude
-vía la variable de entorno `LLM_PROVIDER`, sin tocar el resto del código.
+Permite alternar entre Azure OpenAI, Claude en Microsoft Foundry (`azure-claude`), OpenAI directo, Gemini y
+Claude directo vía la variable de entorno `LLM_PROVIDER`, sin tocar el resto del código.
 Las API keys y endpoints se resuelven a través del gestor centralizado de secretos
 (`src.config.secrets.obtener_secreto`) consultando Azure Key Vault o el entorno local.
 """
@@ -20,9 +20,19 @@ def _es_modelo_de_razonamiento(deployment: str) -> bool:
     return nombre.startswith(("gpt-5", "o1", "o3", "o4"))
 
 
+PROVEEDORES_CLAUDE_FOUNDRY = ("azure-claude", "azure_claude", "foundry-claude", "foundry_claude")
+CLAUDE_FOUNDRY_DEPLOYMENT_POR_DEFECTO = "claude-sonnet-5"
+
+
+def _deployment_claude() -> str:
+    return os.getenv("AZURE_CLAUDE_DEPLOYMENT") or CLAUDE_FOUNDRY_DEPLOYMENT_POR_DEFECTO
+
+
 def nombre_modelo_activo() -> str:
     """Nombre real del modelo que atiende al proveedor activo (para auditar cada paquete)."""
     provider = os.getenv("LLM_PROVIDER", "azure").lower().strip()
+    if provider in PROVEEDORES_CLAUDE_FOUNDRY:
+        return _deployment_claude()
     if provider in ("azure", "azure-openai", "azure_openai"):
         return os.getenv("AZURE_OPENAI_DEPLOYMENT") or "gpt-5-mini"
     if provider in ("foundry", "foundry-agent", "foundry_agent"):
@@ -36,8 +46,36 @@ def nombre_modelo_activo() -> str:
     return provider
 
 
+def _endpoint_claude_foundry(endpoint: str) -> str:
+    """Endpoint compatible con la API de Anthropic del recurso de Foundry (`<endpoint>/anthropic`)."""
+    explicito = os.getenv("AZURE_CLAUDE_ENDPOINT")
+    base = (explicito or endpoint).rstrip("/")
+    return base if base.endswith("/anthropic") else base + "/anthropic"
+
+
 def get_llm(temperature: float = 0.4):
     provider = os.getenv("LLM_PROVIDER", "azure").lower().strip()
+
+    if provider in PROVEEDORES_CLAUDE_FOUNDRY:
+        from langchain_anthropic import ChatAnthropic
+
+        # Misma clave y recurso que Azure OpenAI (foundry-fabian); Claude se despliega en el mismo recurso.
+        api_key = obtener_secreto("AZURE_OPENAI_API_KEY")
+        endpoint = obtener_secreto("AZURE_OPENAI_ENDPOINT") or os.getenv("AZURE_OPENAI_ENDPOINT")
+        if not api_key or not (endpoint or os.getenv("AZURE_CLAUDE_ENDPOINT")):
+            raise ValueError(
+                "AZURE_OPENAI_API_KEY y AZURE_OPENAI_ENDPOINT no configuradas. "
+                "Defínelas en Azure Key Vault o en el archivo .env"
+            )
+        # Claude Sonnet 5 rechaza `temperature` (HTTP 400): no se envía.
+        return ChatAnthropic(
+            model=_deployment_claude(),
+            base_url=_endpoint_claude_foundry(endpoint or ""),
+            api_key=api_key,
+            max_tokens=int(os.getenv("LLM_MAX_TOKENS", "4096")),
+            timeout=float(os.getenv("LLM_TIMEOUT_SEGUNDOS", "120")),
+            max_retries=2,
+        )
 
     if provider in ("azure", "azure-openai", "azure_openai"):
         from langchain_openai import AzureChatOpenAI
@@ -121,5 +159,6 @@ def get_llm(temperature: float = 0.4):
 
     else:
         raise ValueError(
-            f"Proveedor LLM no soportado: {provider}. Usa 'azure', 'foundry', 'openai', 'gemini' o 'anthropic'."
+            f"Proveedor LLM no soportado: {provider}. "
+            "Usa 'azure', 'azure-claude', 'foundry', 'openai', 'gemini' o 'anthropic'."
         )
