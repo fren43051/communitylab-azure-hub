@@ -43,3 +43,7 @@ data/reporte_verificacion.json
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+
+# Estado local de herramientas
+.junie/
+.langgraph_api/

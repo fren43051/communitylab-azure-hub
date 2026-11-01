@@ -1,0 +1,6 @@
+# Herramientas solo para desarrollo local y CI (no van en la imagen de Azure).
+-r requirements.txt
+pytest==9.1.1
+ruff>=0.6.0
+# LangSmith Studio: `langgraph dev` (ver langgraph.json y README).
+langgraph-cli[inmem]
