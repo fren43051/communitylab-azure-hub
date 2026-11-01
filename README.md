@@ -243,6 +243,7 @@ Variables relacionadas con Azure:
 | `FOUNDRY_PANEL_AGENT_NAME` / `FAQ_AGENTE` | Agente de Claude Sonnet 5 que usa el panel (por defecto `plucky-agent-xdnw3tr1qw`, ya existente en Foundry) y que redacta las FAQ; `FAQ_AGENTE=false` las genera con el modelo del pipeline |
 | `AZURE_STORAGE_ACCOUNT` / `AZURE_STORAGE_CONTAINER` | Cuenta y contenedor de Blob Storage |
 | `WEBHOOK_SECRET` / `WEBHOOK_MAX_ITEMS` | Seguridad y límite del webhook (en Azure el secreto viene de Key Vault) |
+| `WEBHOOK_RATE_LIMIT_POR_MIN` | Peticiones por minuto y por IP que acepta el webhook antes de responder 429 (por defecto 60; `0` lo desactiva) |
 | `PANEL_URL` | (Opcional) URL del panel; la página de inicio de la API enlaza a ella |
 | `PANEL_USER` / `PANEL_PASSWORD` | Login del panel. En Azure salen de Key Vault (`communitylab-panel-user`, `communitylab-panel-password`) |
 | `PANEL_AUTH_DISABLED` | `true` abre el panel sin login (solo desarrollo local; nunca en Azure) |

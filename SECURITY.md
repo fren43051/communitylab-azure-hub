@@ -18,11 +18,11 @@ Si ves alguna credencial en el código o en el historial, avísame por el mismo 
 ## Medidas ya aplicadas
 
 - Secretos en Azure Key Vault, accedidos con identidad administrada.
-- Webhook de la API protegido con `X-Webhook-Secret` (comparación con HMAC) y Webhook de n8n con Header Auth.
+- Webhook de la API protegido con `X-Webhook-Secret` (comparación con HMAC), límite de peticiones por cliente (respuesta 429) y Webhook de n8n con Header Auth.
 - Panel con login y bloqueo tras varios intentos fallidos.
 - Redacción de correos, teléfonos y credenciales en los logs y en las trazas de LangSmith.
 
 ## Limitaciones conocidas
 
-- La API no tiene límite de peticiones por cliente (sí un máximo de 100 interacciones por lote).
+- El límite de peticiones de la API (60 por minuto por IP, `WEBHOOK_RATE_LIMIT_POR_MIN`) vive en la memoria de cada réplica y se identifica por la IP del cliente; no sustituye a un WAF ni a un API Gateway. Además hay un máximo de 100 interacciones por lote.
 - El bloqueo de login del panel es global, no por cliente.

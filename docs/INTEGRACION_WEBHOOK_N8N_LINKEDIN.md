@@ -682,6 +682,7 @@ Usar siempre HTTPS; nunca enviar tokens o secretos por HTTP plano.
 | `401` | `X-Webhook-Secret` ausente o inválido |
 | `413` | El lote supera `WEBHOOK_MAX_ITEMS` |
 | `422` | JSON inválido o no hay interacciones procesables |
+| `429` | Demasiadas peticiones desde la misma IP (`WEBHOOK_RATE_LIMIT_POR_MIN`, cabecera `Retry-After`) |
 | `500` | Fallo del grafo, LLM u otro componente interno |
 
 En n8n se pueden usar nodos **IF**, **Switch** o **Error Trigger** para
@@ -723,7 +724,7 @@ Antes de producción:
 - Comparar el secreto con una comparación segura (ya implementado con `hmac.compare_digest`).
 - Exigir HTTPS (cubierto por ngrok/n8n Cloud durante la demo).
 - Limitar el tamaño y cantidad de registros (ya implementado con `WEBHOOK_MAX_ITEMS`).
-- Configurar rate limiting (pendiente).
+- Configurar rate limiting (ya implementado: `WEBHOOK_RATE_LIMIT_POR_MIN`, 60 por minuto y por IP).
 - Validar el `Content-Type` (pendiente).
 - Evitar logs con tokens, claves o datos privados.
 - Rotar el secreto periódicamente.

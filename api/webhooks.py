@@ -6,11 +6,12 @@ los modelos, validador y grafo ya construidos sin modificarlos.
 import hmac
 import os
 import threading
-from collections import OrderedDict
+import time
+from collections import OrderedDict, deque
 from datetime import datetime, timezone
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import ValidationError
 
 from src.config.logging_utils import log_evento, obtener_logger
@@ -33,6 +34,49 @@ LOGGER = obtener_logger("communitylab.webhook")
 _MAX_IDEMPOTENCIA = 200
 _RESPUESTAS: "OrderedDict[str, dict]" = OrderedDict()
 _CANDADO = threading.Lock()
+
+
+# Limite de peticiones por cliente (ventana deslizante de 60 s, en memoria de cada replica).
+# WEBHOOK_RATE_LIMIT_POR_MIN=0 lo desactiva. Cada lote cuesta una llamada al LLM, por eso se limita.
+_VENTANA_SEGUNDOS = 60
+_MAX_CLIENTES_RASTREADOS = 1000
+_PETICIONES: "OrderedDict[str, deque]" = OrderedDict()
+_CANDADO_LIMITE = threading.Lock()
+
+
+def _ip_cliente(request: Request) -> str:
+    reenviado = request.headers.get("x-forwarded-for", "")
+    if reenviado:
+        return reenviado.split(",")[0].strip()
+    return request.client.host if request.client else "desconocido"
+
+
+def limitar_peticiones(request: Request) -> None:
+    try:
+        maximo = int(os.getenv("WEBHOOK_RATE_LIMIT_POR_MIN", "60"))
+    except ValueError:
+        maximo = 60
+    if maximo <= 0:
+        return
+
+    cliente = _ip_cliente(request)
+    ahora = time.monotonic()
+    with _CANDADO_LIMITE:
+        marcas = _PETICIONES.setdefault(cliente, deque())
+        _PETICIONES.move_to_end(cliente)
+        while marcas and ahora - marcas[0] >= _VENTANA_SEGUNDOS:
+            marcas.popleft()
+        if len(marcas) >= maximo:
+            espera = max(1, int(_VENTANA_SEGUNDOS - (ahora - marcas[0])) + 1)
+            log_evento(LOGGER, "peticion rechazada por limite de frecuencia", cliente=cliente)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Demasiadas peticiones, intenta de nuevo en unos segundos",
+                headers={"Retry-After": str(espera)},
+            )
+        marcas.append(ahora)
+        while len(_PETICIONES) > _MAX_CLIENTES_RASTREADOS:
+            _PETICIONES.popitem(last=False)
 
 
 def _recordar_en_memoria(huella: str, respuesta: dict) -> None:
@@ -87,8 +131,10 @@ def comprobar_estado_webhook() -> dict:
 @router.post("/linkedin")
 def recibir_datos_linkedin(
     payload: dict,
+    request: Request,
     x_webhook_secret: str | None = Header(default=None),
 ) -> dict:
+    limitar_peticiones(request)
     validar_secreto_webhook(x_webhook_secret)
 
     huella = hash_payload(payload)

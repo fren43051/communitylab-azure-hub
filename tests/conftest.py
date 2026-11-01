@@ -45,6 +45,17 @@ def aislar_base_de_datos(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def reiniciar_limite_de_peticiones(monkeypatch):
+    """El contador del límite de peticiones del webhook empieza vacío en cada prueba."""
+    from api import webhooks
+
+    monkeypatch.delenv("WEBHOOK_RATE_LIMIT_POR_MIN", raising=False)
+    webhooks._PETICIONES.clear()
+    yield
+    webhooks._PETICIONES.clear()
+
+
+@pytest.fixture(autouse=True)
 def aislar_secretos(monkeypatch):
     """Fuerza el backend de entorno en cada prueba y vacía la caché de secretos."""
     monkeypatch.setenv("SECRETS_BACKEND", "env")
