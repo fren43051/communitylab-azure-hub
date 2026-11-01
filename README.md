@@ -9,7 +9,7 @@
 [![Azure OpenAI](https://img.shields.io/badge/AI-Azure_OpenAI-74aa9c?style=for-the-badge&logo=openai&logoColor=white)](https://azure.microsoft.com/services/cognitive-services/openai-service/)
 [![Azure Container Apps](https://img.shields.io/badge/Deploy-Azure_Container_Apps-0078D4?style=for-the-badge&logo=docker&logoColor=white)](https://azure.microsoft.com/products/container-apps)
 [![Azure PostgreSQL](https://img.shields.io/badge/DB-Azure_PostgreSQL-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://azure.microsoft.com/products/postgresql)
-[![Tests Passing](https://img.shields.io/badge/Pytest-83_Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![CI](https://img.shields.io/github/actions/workflow/status/fren43051/communitylab-azure-hub/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/fren43051/communitylab-azure-hub/actions/workflows/ci.yml)
 
 **CommunityLab** ingiere interacciones de comunidades digitales (Discord, Slack, foros, redes sociales, LinkedIn), las analiza y clasifica mediante modelos de Inteligencia Artificial orquestados con **LangGraph**, y genera automáticamente activos de marketing listos para publicar (posts de LinkedIn, destacados para newsletter semanal y sugerencias de FAQ).
 
@@ -29,7 +29,7 @@ El proyecto implementa una arquitectura empresarial en **Microsoft Azure** (grup
 * 🎬 **Recorrido:** Ingesta por webhook o Streamlit ➔ validación con Pydantic ➔ LangGraph con bifurcación condicional ➔ generación de activos ➔ persistencia en Azure Blob Storage y Base de Datos ➔ revisión humana.
 * ☁️ **Evidencia Azure:** El contenedor `activos-marketing` (cuenta de almacenamiento `communitylabfabian` en West US) almacena las versiones `borrador`, `aprobado` o `rechazado`. Cada escritura se comprueba con una lectura inmediata de verificación.
 * 🌐 **Desplegado en Azure:** la API (`communitylab-api`) y el panel Streamlit (`communitylab-panel`) corren en Azure Container Apps (ver [Despliegue en Azure](#️-despliegue-en-azure-docker--container-apps)).
-* 🧪 **Verificación automatizada:** **110 pruebas pasando al 100%**, incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM, proveedor Claude en Foundry, agente de Claude del panel (FAQ con respaldo y lote compartido con su base), persistencia (con recuento de filas en la base tras llamar al webhook), ids de interacción sin colisión y autenticación de los Webhook de n8n.
+* 🧪 **Verificación automatizada:** suite completa de pruebas (python -m pytest -q, también en CI en cada push), incluyendo validación de contratos, seguridad HMAC con Key Vault, reintentos de LLM, proveedor Claude en Foundry, agente de Claude del panel (FAQ con respaldo y lote compartido con su base), persistencia (con recuento de filas en la base tras llamar al webhook), ids de interacción sin colisión y autenticación de los Webhook de n8n.
 
 ---
 
@@ -209,9 +209,16 @@ python -m venv .venv
 # Activar en Windows (PowerShell):
 .\.venv\Scripts\Activate.ps1
 
-# Instalar dependencias
+# Instalar dependencias (versiones fijadas; es lo que va en la imagen de Azure)
 pip install -r requirements.txt
+
+# Para ejecutar las pruebas y el linter (pytest, ruff, LangGraph Studio)
+pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check .
 ```
+
+En cada push y pull request, GitHub Actions (`.github/workflows/ci.yml`) ejecuta `ruff check`, `pytest` y un `docker build` de la imagen.
 
 ### 2. Configurar variables de entorno
 
@@ -312,6 +319,34 @@ uvicorn api.main:app --host 0.0.0.0 --port 8000
 * **Health Check:** `http://localhost:8000/health`
 * **Endpoint Webhook:** `POST http://localhost:8000/api/webhooks/linkedin` (requiere cabecera `X-Webhook-Secret`).
 
+### Opción D: LangSmith Studio (ver y probar el grafo en vivo)
+Studio dibuja el grafo, permite lanzarlo, pausarlo en un nodo (interrupts) y revisar entradas, prompts y salidas de cada paso. Solo para desarrollo local:
+```bash
+pip install -r requirements-dev.txt
+langgraph dev
+```
+Se abre `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024` (inicia sesión en LangSmith). La configuración está en `langgraph.json` y el grafo en `src/graph/studio.py`, que añade un nodo `cargar_lote`: como entrada basta `{"archivo": "data/interacciones_ejemplo.json"}` (es el valor por defecto). Usa tu `.env`, y al ejecutar el grafo se guarda el borrador en Blob Storage y en la base de datos, igual que `python main.py`. Si el servidor se reinicia solo al detectar cambios, usa `langgraph dev --no-reload`.
+
+### LangSmith: evaluación, revisión y monitoreo
+`python scripts/langsmith_configurar.py` deja listo (idempotente) en la cuenta de `LANGSMITH_API_KEY`:
+
+| Pieza | Nombre | Para qué |
+|---|---|---|
+| Dataset | `communitylab-validacion` | Los 75 mensajes etiquetados de `data/validation_ground_truth.json` (datos de prueba, no de la comunidad). |
+| Cola de anotación | `communitylab-revision-hitl` | Recibe las trazas que el panel aprueba o rechaza. |
+| Prompt Hub | `communitylab-analisis` | `PROMPT_ANALISIS` para probar variantes en el Playground (variable `{{texto}}`). |
+| Regla automática | `communitylab-privacidad` | Sobre las trazas raíz de `communitylab-azure-hub`: marca `posible_dato_personal` si la salida contiene correos o teléfonos (evaluador de código, sin gastar tokens). |
+
+- **Experimentos:** `python scripts/evaluar_prompts.py --n 12 --langsmith` lanza el prompt sobre el dataset y registra `precision_categoria`, `precision_categoria_ajustada`, `precision_sentimiento` y `precision_soporte`. Cambia `LLM_PROVIDER` y repite para comparar modelos lado a lado en *Datasets & Experiments*.
+- **Revisión humana:** con el trazado activo, los botones Aprobar/Rechazar del panel guardan el feedback `decision_humana` (1 = aprobado, 0 = rechazado, con el comentario) sobre la traza del lote y la añaden a la cola. Si LangSmith falla, la decisión se guarda igual en Azure.
+- **Monitoreo:** los paneles de latencia, errores, tokens y coste del proyecto `communitylab-azure-hub` se llenan solos con las trazas. Las alertas se definen en la propia interfaz de LangSmith.
+- **Anonimizado:** con el trazado activo, antes de enviar cada traza se enmascaran correos (`[correo]`), teléfonos (`[telefono]`) y los campos de autor (seudónimo estable `autor-1a2b3c`). Solo afecta a la traza: el modelo recibe el texto real y Azure guarda lo mismo de siempre. El nombre de cada autor del lote también se enmascara dentro de los textos que redacta el modelo ("Felicidades, Laura"); los nombres de terceras personas escritos dentro de un mensaje **no** se detectan. Se apaga con `LANGSMITH_ANONIMIZAR=false`. Si el anonimizador no puede instalarse, el trazado se apaga en vez de enviar datos en claro.
+- **Etiquetas y metadata:** cada traza lleva `canal:` (`webhook-linkedin`, `panel`, `cli`), `prompt:v2.2` y metadata (`periodo_referencia`, `llm_provider`, `modelo`) para filtrar y agrupar en LangSmith.
+- **Alertas:** `python scripts/langsmith_configurar.py` crea `communitylab-errores` (≥3 errores/hora) y `communitylab-latencia` (media >30 s/hora) si defines `LANGSMITH_ALERTAS_WEBHOOK_URL` (y `LANGSMITH_ALERTAS_WEBHOOK_SECRET` si el destino exige `X-Webhook-Secret`). LangSmith solo notifica por webhook, PagerDuty o Dynatrace. El destino por defecto es el flujo de n8n `docs/n8n_workflow_alertas_langsmith.json` (Webhook `communitylab-alertas-langsmith`, con la misma credencial "CommunityLab n8n Entrada"): deja el aviso en `mensaje`; añade tras el nodo "Preparar aviso" el nodo de Teams, Slack o correo que quieras para reenviarlo.
+- **Juez LLM con muestreo:** `python scripts/langsmith_juez.py` (por defecto 10 % de las trazas de las últimas 24 h; `--tasa`, `--horas`, `--simular`) puntúa con el LLM activo la fidelidad, la ausencia de invenciones y el tono del contenido generado, y guarda `juez_fidelidad`, `juez_sin_invenciones` y `juez_tono` como feedback de cada traza. Corre en tu equipo con tus claves (no se guarda ninguna clave de modelo en LangSmith), no repite trazas y solo ve texto ya anonimizado. LangSmith necesita un formato de modelo propio para crear el juez en su servidor; este script lo evita.
+- **Casos reales al dataset:** `python scripts/langsmith_dataset_aprobados.py` (o `--simular`) añade al dataset `communitylab-casos-aprobados` las trazas que el panel aprobó. Son datos reales (anonimizados): revísalos antes en la cola.
+- **Panel y API desplegados:** el anonimizado, las etiquetas y el registro de decisiones solo llegan a Azure tras redesplegar la imagen (`.\scripts\azure_deploy.ps1`).
+
 ---
 
 ## ☁️ Despliegue en Azure (Docker + Container Apps)
@@ -373,7 +408,9 @@ az login
 .\scripts\azure_deploy.ps1      # construye la imagen en ACR (no requiere Docker local) y actualiza ambas apps
 ```
 
-El script es idempotente: si las apps no existen las crea (0,5 vCPU / 1 GiB, 1–2 réplicas), y si existen les pone la nueva imagen y variables de entorno. Además asigna los roles de la identidad administrada y al final imprime las URL públicas. Cada imagen se etiqueta con la fecha (`yyyyMMddHHmmss`) y como `latest`. Los recursos base (ACR, entorno, Key Vault, Storage, PostgreSQL) deben existir antes; el script acepta parámetros como `-Grupo`, `-Acr`, `-Entorno`, `-Vault` y `-Storage`.
+El script es idempotente: si las apps no existen las crea (0,5 vCPU / 1 GiB; la API con 1–2 réplicas y el panel con 1, porque su sesión y el bloqueo de login viven en memoria), y si existen les pone la nueva imagen y variables de entorno. Además asigna los roles de la identidad administrada y al final imprime las URL públicas. Cada imagen se etiqueta con la fecha (`yyyyMMddHHmmss`) y como `latest`. Los recursos base (ACR, entorno, Key Vault, Storage, PostgreSQL) deben existir antes; el script acepta parámetros como `-Grupo`, `-Acr`, `-Entorno`, `-Vault` y `-Storage`.
+
+**LLM y trazado en Azure:** por defecto el script configura `LLM_PROVIDER=nebius` (secreto `communitylab-nebius-api-key` del Vault) y `LANGSMITH_TRACING=true` (secreto `communitylab-langsmith-api-key`, proyecto `communitylab-azure-hub`). Con el trazado activo, el contenido de los mensajes (que puede incluir datos personales) se envía a LangSmith. Para apagarlo o volver al modelo anterior: `.\scripts\azure_deploy.ps1 -LangSmithTracing false -ProveedorLlm azure-claude`. Para rotar una clave basta con crear una versión nueva del secreto en el Vault (se aplica en menos de 5 min por la caché). En LangSmith, abre el proyecto, entra en la traza `CommunityLab` y pulsa el botón del grafo para ver los nodos en acción.
 
 ### Webhook de n8n
 
@@ -507,7 +544,9 @@ Estimación con precios públicos aproximados de West US, en USD (no son precios
 * **Prompts seguros:** los textos de miembros se tratan como datos no confiables; no se inventan hechos ni se publican datos personales. Cada paquete guarda `prompt_version` y el modelo usado.
 * **Logs estructurados:** JSON con datos sensibles redactados (`src/config/logging_utils.py`).
 * **Evaluación con dataset etiquetado:** `python scripts/evaluar_prompts.py --n 75` mide categoría, sentimiento, soporte y relevancia sobre `data/validation_ground_truth.json` (evaluación completa con `gpt-5-mini` y prompts v2.0: **73 de 75 mensajes evaluados**, 82,2 % categoría, 84,9 % sentimiento, 95,9 % soporte y error medio de relevancia 0,92 sobre 6; los 2 restantes los bloqueó el filtro de contenido de Azure OpenAI y el pipeline los deja para revisión manual; informe en `data/eval_completa.json`).
-* **Evaluación con Claude Sonnet 5 (28 oct, `LLM_PROVIDER=azure-claude`, prompts v2.0, 75 de 75 mensajes evaluados):** 65,3 % categoría, 81,3 % sentimiento, 98,7 % soporte y error medio de relevancia 0,8. Es peor que `gpt-5-mini` en categoría: Claude acierta casi todas las dificultades (24 de 25) pero clasifica 11 logros como FAQ y descarta 5 logros y 9 dudas. La cifra de 82,2 % de arriba corresponde a `gpt-5-mini`, no a Claude; el prompt de análisis aún no se ha ajustado para Claude.
+* **Evaluación con Claude Sonnet 5 (28 oct, `LLM_PROVIDER=azure-claude`, prompts v2.0, 75 de 75 mensajes evaluados):** 65,3 % categoría, 81,3 % sentimiento, 98,7 % soporte y error medio de relevancia 0,8. Era peor que `gpt-5-mini` en categoría: Claude acertaba casi todas las dificultades (24 de 25) pero clasificaba 11 logros como FAQ y descartaba 5 logros y 9 dudas. La cifra de 82,2 % de arriba corresponde a `gpt-5-mini`, no a Claude.
+* **Prompt de análisis v2.1 (28 oct):** define `caso_exito` como algo que el miembro cuenta que ya logró o concluyó (incluye hitos técnicos: PR fusionado, migración terminada, prueba que pasa), separa la duda abierta (`faq_tip`) del bloqueo (`alerta_soporte`) y añade cuatro ejemplos propios, ninguno tomado del dataset de validación. Resultado sobre los 75 mensajes: **Claude Sonnet 5 82,7 % categoría** (antes 65,3 %), 81,3 % sentimiento, 100 % soporte, error de relevancia 0,72; **`gpt-5-mini` 83,6 % categoría** sobre 73 evaluados (82,2 % con v2.0; 2 los bloquea el filtro de contenido), 90,4 % sentimiento, 100 % soporte, error 1,0. Los fallos restantes de Claude son 13 y son sobre todo etiquetado discutible del dataset: 9 saludos, emojis, enlaces e intentos de inyección etiquetados «Duda» que las reglas de seguridad mandan descartar, y 4 progresos vagos etiquetados «Logro» que el prompt descarta a propósito. No se ajustó el prompt para acertarlos. Desplegado en Azure el 1 nov (imagen `20261101044333`).
+* **Prompt de análisis v2.2 y métrica ajustada (28 oct):** el sentimiento de Claude fallaba en 14 mensajes: 10 eran logros concluidos que marcaba «Positivo» en vez de «Muy Positivo» y 4 eran progresos vagos marcados «Neutral». La v2.2 define la escala de sentimiento con criterios (concluido y comprobable ➜ «Muy Positivo»; avance modesto ➜ «Positivo»; preguntas, saludos y progresos vagos ➜ «Neutral»), sin copiar mensajes del dataset. Resultado sobre los 75 mensajes: **Claude Sonnet 5 89,3 % sentimiento** (81,3 % con v2.1), 82,7 % categoría, 100 % soporte, error de relevancia 0,63; **`gpt-5-mini` 94,5 % sentimiento** (90,4 % con v2.1), 84,9 % categoría sobre 73 evaluados, 100 % soporte, error 0,97. `scripts/evaluar_prompts.py` informa además `precision_categoria_ajustada`, que acepta `descartar` solo en 13 casos de etiquetado discutible listados id por id en `DESCARTE_ACEPTABLE` (9 saludos, emojis, enlaces e inyecciones etiquetados «Duda» y 4 progresos vagos etiquetados «Logro»): con ella ambos modelos llegan a 100 %. **La cifra de referencia sigue siendo la estricta**, porque la ajustada la define quien mide; la etiqueta original del dataset no se modifica. Es una sola ejecución por modelo sobre 75 mensajes: las diferencias de pocos puntos entre modelos no son significativas. Desplegado en Azure el 1 nov (imagen `20261101044333`).
 * Más detalle en `docs/ARQUITECTURA.md` y `docs/CONTRIBUTING.md`.
 
 ---
@@ -530,7 +569,7 @@ python tests/verificacion_completa.py --pausa 2 --con-agente --abrir-panel
 
 Comprueba: secretos de Key Vault, `pytest`, ingesta y aislamiento de registros corruptos, pipeline LangGraph con `gpt-5-mini`, Blob Storage (guardado y relectura), PostgreSQL, API desplegada, webhook (401 con secreto malo, lote real, idempotencia), panel Streamlit y agente de Foundry. Opciones: `--rapido` (sin pytest ni LLM), `--local` (API y panel en localhost), `--url-api` / `--url-panel`. El informe queda en `data/reporte_verificacion.json`. No imprime secretos.
 
-Cobertura de pruebas (**110 tests pasando al 100%**):
+Cobertura de pruebas (`python -m pytest -q`, también en CI):
 * **Login del panel:** sin sesión solo se ve el acceso, clave incorrecta, clave correcta, bloqueo tras 5 intentos y panel cerrado si faltan credenciales.
 * **Validación de Datos:** Aislamiento y filtrado de registros corruptos con Pydantic.
 * **Router de LangGraph:** Bifurcación condicional (`caso_exito` vs `faq`).
@@ -543,4 +582,5 @@ Cobertura de pruebas (**110 tests pasando al 100%**):
 * **Puntaje y prompts:** el `total` se calcula en código y los prompts incluyen reglas anti-inyección.
 * **Logs seguros:** redacción de correos, teléfonos y credenciales.
 * **Ids y n8n:** estabilidad de ids en reintentos, lotes distintos sin colisión, guardado atómico, huella independiente del orden de las interacciones, caché de secretos ausentes y Header Auth de los Webhook de n8n.
+* **Evaluador de prompts:** calificación estricta y ajustada, que `descartar` solo se perdone en los 13 casos listados, la escala de sentimiento y la versión del prompt (`tests/test_evaluacion.py`, sin llamar a ningún LLM).
 * **Persistencia e idempotencia compartida:** guardado en PostgreSQL tras el lote, actualización de la fila al aprobar o rechazar y respuesta de lotes repetidos desde la tabla `communitylab_idempotencia` (las pruebas usan un SQLite temporal).

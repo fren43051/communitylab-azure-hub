@@ -14,10 +14,12 @@ if str(RAIZ_PROYECTO) not in sys.path:
     sys.path.insert(0, str(RAIZ_PROYECTO))
 
 import json
+import uuid
 
 import streamlit as st
 
 from app import auth, estilos
+from src.config.observabilidad import config_traza, registrar_decision_langsmith
 from src.ingestion.adaptador import adaptar_payload, normalizar_entrada
 from src.ingestion.loader import cargar_json
 from src.ingestion.models import LoteInteraccionesCrudo
@@ -234,7 +236,12 @@ if lote_validado:
                     "activos_generados": [], "paquete_final": None, "storage_resultado": None,
                     "curador": nombre_revisor or st.session_state.get("usuario"),
                 }
-                resultado = grafo.invoke(estado_inicial)
+                run_id_traza = uuid.uuid4()
+                resultado = grafo.invoke(estado_inicial, config=config_traza(
+                    "panel", lote_validado.periodo_referencia, run_id=run_id_traza,
+                    autores=[i.autor for i in lote_validado.interacciones],
+                ))
+                st.session_state["run_id_traza"] = run_id_traza
                 st.write("🤝 Compartiendo con el agente · enriqueciendo su base de conocimientos...")
                 compartido = compartir_lote(resultado.get("analisis", []), lote_validado.periodo_referencia)
                 progreso.update(label="Lote procesado y compartido con el agente", state="complete", expanded=False)
@@ -390,6 +397,9 @@ if "resultado" in st.session_state:
                         paquete_actualizado, st.session_state["resultado"]["lote"].periodo_referencia,
                         "aprobado", nombre_revisor, comentarios_revision or None,
                     )
+                registrar_decision_langsmith(
+                    st.session_state.get("run_id_traza"), "aprobado", nombre_revisor, comentarios_revision or None,
+                )
                 st.session_state["decision_aplicada"] = ("aprobado", resultado_storage)
                 st.rerun()
 
@@ -416,6 +426,9 @@ if "resultado" in st.session_state:
                         paquete_actualizado, st.session_state["resultado"]["lote"].periodo_referencia,
                         "rechazado", nombre_revisor, comentarios_revision or None,
                     )
+                registrar_decision_langsmith(
+                    st.session_state.get("run_id_traza"), "rechazado", nombre_revisor, comentarios_revision or None,
+                )
                 st.session_state["decision_aplicada"] = ("rechazado", resultado_storage)
                 st.rerun()
 

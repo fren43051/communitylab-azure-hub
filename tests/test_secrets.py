@@ -5,7 +5,6 @@ más la comprobación de que los consumidores del proyecto pasan por ese punto �
 Todas son offline: el cliente de Azure Key Vault se sustituye por un doble, de modo que
 la suite no depende de la red ni de credenciales reales.
 """
-from unittest.mock import MagicMock
 import pytest
 from fastapi import HTTPException
 

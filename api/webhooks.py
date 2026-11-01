@@ -14,6 +14,7 @@ from fastapi import APIRouter, Header, HTTPException, status
 from pydantic import ValidationError
 
 from src.config.logging_utils import log_evento, obtener_logger
+from src.config.observabilidad import config_traza
 from src.config.secrets import obtener_secreto
 from src.graph.build_graph import construir_grafo
 from src.ingestion.adaptador import adaptar_payload, hash_payload
@@ -130,7 +131,10 @@ def recibir_datos_linkedin(
     }
 
     try:
-        resultado = GRAFO.invoke(estado_inicial)
+        resultado = GRAFO.invoke(estado_inicial, config=config_traza(
+            "webhook-linkedin", lote_crudo.periodo_referencia, origen=lote_crudo.origen_comunidad,
+            autores=[i.autor for i in lote_crudo.interacciones],
+        ))
     except Exception as error:
         log_evento(LOGGER, "fallo el procesamiento del lote", huella=huella[:12], error=str(error)[:300])
         raise HTTPException(

@@ -1,5 +1,3 @@
-import json
-import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.ingestion.models import (
-    InteraccionCruda,
     LoteInteraccionesCrudo,
     Interaccion,
     LoteInteracciones,
@@ -266,7 +263,6 @@ def test_llm_json_falla_con_error_legible_despues_de_reintentos(monkeypatch):
 
 
 def test_fallo_de_analisis_se_aísla_en_un_registro(monkeypatch):
-    from src.ingestion.models import Interaccion, LoteInteracciones
 
     lote = LoteInteracciones(
         origen_comunidad="discord",
@@ -285,7 +281,6 @@ def test_fallo_de_analisis_se_aísla_en_un_registro(monkeypatch):
 
 def test_analisis_en_paralelo_conserva_el_orden_y_aisla_fallos(monkeypatch):
     import time as tiempo
-    from src.ingestion.models import Interaccion, LoteInteracciones
 
     monkeypatch.setenv("ANALISIS_CONCURRENCIA", "6")
     textos = [f"Mensaje {n}" for n in range(12)]

@@ -40,6 +40,8 @@ SECRETS_EN_VAULT = {
     "ANTHROPIC_API_KEY": "communitylab-anthropic-api-key",
     "OPENAI_API_KEY": "communitylab-openai-api-key",
     "GOOGLE_API_KEY": "communitylab-google-api-key",
+    "LANGSMITH_API_KEY": "communitylab-langsmith-api-key",
+    "NEBIUS_API_KEY": "communitylab-nebius-api-key",
     "DB_CONNECTION_STRING": "communitylab-db-conn",
     "DB_USER": "communitylab-db-user",
     "DB_PASSWORD": "communitylab-db-password",
@@ -156,7 +158,8 @@ def obtener_secreto(nombre: str) -> str | None:
         return valor or None
 
     try:
-        return _leer_con_cache(nombre) or None
+        # Una ausencia cacheada (valor vacio) tambien recurre al entorno.
+        return _leer_con_cache(nombre) or os.getenv(nombre) or None
     except SecretoNoDisponibleError:
         raise
     except Exception as error:
@@ -168,7 +171,8 @@ def obtener_secreto(nombre: str) -> str | None:
             if ttl > 0:
                 with _bloqueo:
                     _cache[nombre] = (time.monotonic() + ttl, "")
-            return None
+            # Sin el secreto en Key Vault se admite el valor del entorno (p. ej. .env local con claves de prueba).
+            return os.getenv(nombre) or None
         raise SecretoNoDisponibleError(
             f"No se pudo leer {SECRETS_EN_VAULT[nombre]!r} desde Azure Key Vault "
             f"({type(error).__name__}). Revisa AZURE_KEYVAULT_URL y los permisos RBAC (Key Vault Secrets Officer)."

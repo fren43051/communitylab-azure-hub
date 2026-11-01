@@ -3,6 +3,7 @@ Script principal: ejecuta el pipeline completo de CommunityLab sobre un lote de 
 Uso: python main.py
 """
 from src.ingestion.loader import cargar_json
+from src.config.observabilidad import config_traza
 from src.graph.build_graph import construir_grafo
 
 
@@ -24,7 +25,9 @@ def main():
         "storage_resultado": None,
     }
 
-    resultado = grafo.invoke(estado_inicial)
+    resultado = grafo.invoke(estado_inicial, config=config_traza(
+        "cli", lote_validado.periodo_referencia, autores=[i.autor for i in lote_validado.interacciones],
+    ))
 
     print("=== Resumen de la comunidad ===")
     print(resultado["paquete_final"].model_dump_json(indent=2))

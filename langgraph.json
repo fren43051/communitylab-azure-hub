@@ -1,0 +1,9 @@
+{
+  "$schema": "https://langgra.ph/schema.json",
+  "dependencies": ["."],
+  "graphs": {
+    "communitylab": "./src/graph/studio.py:grafo"
+  },
+  "env": ".env",
+  "python_version": "3.11"
+}

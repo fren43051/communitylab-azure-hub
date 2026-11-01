@@ -1,0 +1,51 @@
+{
+  "name": "CommunityLab - Alertas de LangSmith",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "communitylab-alertas-langsmith",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-288, -32],
+      "id": "b2d3f4a5-0001-4b6c-9d0e-000000000001",
+      "name": "Webhook alerta",
+      "webhookId": "b2d3f4a5-0002-4b6c-9d0e-000000000002",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Pw3CbCNxoxq0zc2t",
+          "name": "CommunityLab n8n Entrada"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recibe el aviso de una alerta de LangSmith y lo deja como mensaje legible.\n// Para reenviarlo (Teams, Slack, correo...) anade despues de este nodo el nodo de ese servicio y usa {{ $json.mensaje }}.\nconst cuerpo = $input.first().json.body ?? $input.first().json;\nconst texto = cuerpo.text ?? cuerpo.message ?? JSON.stringify(cuerpo).slice(0, 500);\n\nreturn [{\n  json: {\n    recibido: true,\n    origen: 'langsmith',\n    mensaje: `🚨 ${texto}`,\n    alerta: cuerpo,\n    recibido_en: new Date().toISOString(),\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-64, -32],
+      "id": "b2d3f4a5-0003-4b6c-9d0e-000000000003",
+      "name": "Preparar aviso"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook alerta": {
+      "main": [[{ "node": "Preparar aviso", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "tags": []
+}

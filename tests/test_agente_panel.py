@@ -1,5 +1,4 @@
 """Agente de Claude en Foundry para el panel: contexto, FAQ con respaldo y lote compartido con su base."""
-from types import SimpleNamespace
 
 from src.graph import foundry_agent, nodes
 from src.ingestion.models import AnalisisInteraccion, PuntuacionRelevancia

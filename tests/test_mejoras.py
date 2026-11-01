@@ -153,7 +153,7 @@ class _GrafoFalso:
     """Sustituye solo al LLM: el guardado usa el nodo real `nodo_guardar_storage` (persistencia incluida)."""
     llamadas = 0
 
-    def invoke(self, estado):
+    def invoke(self, estado, config=None):
         _GrafoFalso.llamadas += 1
         analisis = [
             AnalisisInteraccion(

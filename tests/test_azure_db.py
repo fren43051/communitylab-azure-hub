@@ -2,7 +2,6 @@
 Pruebas unitarias para el conector de base de datos de CommunityLab en Azure (src/storage/azure_db.py).
 Verifica la persistencia de interacciones, paquetes de distribución y métricas.
 """
-import pytest
 from unittest.mock import MagicMock, patch
 
 from src.storage import azure_db

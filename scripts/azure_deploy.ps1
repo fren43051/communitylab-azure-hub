@@ -8,6 +8,10 @@
 #
 # El login del panel lee usuario y clave de Key Vault (secretos communitylab-panel-user y
 # communitylab-panel-password); sin ellos el panel NO se abre.
+#
+# LLM y trazado: por defecto usa Nebius (secreto communitylab-nebius-api-key) y LangSmith (communitylab-langsmith-api-key).
+# Con -LangSmithTracing false se apaga el trazado (el contenido de los mensajes se envia a LangSmith si esta activo);
+# con -ProveedorLlm azure-claude se vuelve al modelo anterior.
 param(
     [string]$Grupo = "foundry-fabian",
     [string]$Acr = "communitylabfabianacr",
@@ -18,6 +22,9 @@ param(
     [string]$ProyectoFoundry = "proj-default",
     [string]$Busqueda = "proj-default-srch-32y7",
     [string]$Imagen = "communitylab",
+    [string]$ProveedorLlm = "nebius",
+    [string]$LangSmithTracing = "true",
+    [string]$LangSmithProyecto = "communitylab-azure-hub",
     [string]$Etiqueta = (Get-Date -Format "yyyyMMddHHmmss")
 )
 # Los avisos de az (stderr) no deben abortar; se valida el codigo de salida con Az-Ok.
@@ -61,7 +68,9 @@ $envComun = @(
     "AZURE_KEYVAULT_URL=https://$Vault.vault.azure.net/",
     "AZURE_STORAGE_ACCOUNT=$Storage",
     "AZURE_STORAGE_CONTAINER=activos-marketing",
-    "LLM_PROVIDER=azure-claude",
+    "LLM_PROVIDER=$ProveedorLlm",
+    "LANGSMITH_TRACING=$LangSmithTracing",
+    "LANGSMITH_PROJECT=$LangSmithProyecto",
     "AZURE_CLAUDE_DEPLOYMENT=claude-sonnet-5",
     "AZURE_OPENAI_DEPLOYMENT=gpt-5-mini",
     "AZURE_OPENAI_API_VERSION=2024-08-01-preview",

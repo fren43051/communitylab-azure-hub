@@ -37,7 +37,7 @@ def comprobar_secretos() -> int:
     try:
         log(f"  KEYVAULT_URL    : {obtener_vault_url()}")
     except Exception:
-        log(f"  KEYVAULT_URL    : <no configurada>")
+        log("  KEYVAULT_URL    : <no configurada>")
     log(f"  TTL cache       : {ttl_cache_segundos():.0f}s")
     log("")
     log("=== Resolución de secretos ===")

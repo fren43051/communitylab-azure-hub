@@ -13,7 +13,10 @@ import json
 import os
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+
+# Copia el contexto de trazado a cada hilo: sin esto, en LangSmith las llamadas al LLM de los hilos
+# aparecen sueltas y no dentro de su nodo del grafo.
+from langchain_core.runnables.config import ContextThreadPoolExecutor as ThreadPoolExecutor
 
 from src.config.logging_utils import log_evento, obtener_logger
 from src.graph.state import CommunityLabState

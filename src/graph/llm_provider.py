@@ -13,6 +13,9 @@ from src.config.secrets import obtener_secreto
 
 load_dotenv()
 
+NEBIUS_BASE_URL_POR_DEFECTO = "https://api.tokenfactory.nebius.com/v1/"
+NEBIUS_MODELO_POR_DEFECTO = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+
 
 def _es_modelo_de_razonamiento(deployment: str) -> bool:
     """gpt-5* y la serie o* solo admiten la temperatura por defecto (1): no se debe enviar otra."""
@@ -39,6 +42,8 @@ def nombre_modelo_activo() -> str:
         return f"foundry-agent:{os.getenv('FOUNDRY_AGENT_NAME') or 'helpful-agent-g16y9rzhd8'}"
     if provider == "openai":
         return os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    if provider == "nebius":
+        return os.getenv("NEBIUS_MODEL") or NEBIUS_MODELO_POR_DEFECTO
     if provider == "gemini":
         return os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
     if provider == "anthropic":
@@ -131,6 +136,22 @@ def get_llm(temperature: float = 0.4):
             api_key=api_key,
         )
 
+    elif provider == "nebius":
+        from langchain_openai import ChatOpenAI
+
+        # Nebius Token Factory expone una API compatible con OpenAI: solo cambian base_url, clave y modelo.
+        api_key = obtener_secreto("NEBIUS_API_KEY")
+        if not api_key:
+            raise ValueError("NEBIUS_API_KEY no configurada. Defínela en Azure Key Vault o en el archivo .env")
+        return ChatOpenAI(
+            model=os.getenv("NEBIUS_MODEL") or NEBIUS_MODELO_POR_DEFECTO,
+            base_url=os.getenv("NEBIUS_BASE_URL") or NEBIUS_BASE_URL_POR_DEFECTO,
+            temperature=temperature,
+            api_key=api_key,
+            max_retries=2,
+            timeout=float(os.getenv("LLM_TIMEOUT_SEGUNDOS", "120")),
+        )
+
     elif provider == "gemini":
         from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -160,5 +181,5 @@ def get_llm(temperature: float = 0.4):
     else:
         raise ValueError(
             f"Proveedor LLM no soportado: {provider}. "
-            "Usa 'azure', 'azure-claude', 'foundry', 'openai', 'gemini' o 'anthropic'."
+            "Usa 'azure', 'azure-claude', 'nebius', 'foundry', 'openai', 'gemini' o 'anthropic'."
         )

@@ -11,17 +11,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
-from fastapi.testclient import TestClient
 
 from src.config.secrets import (
-    SECRETS_EN_VAULT,
     backend_activo,
     limpiar_cache,
     obtener_secreto,
     ttl_cache_segundos,
 )
-from src.graph.llm_provider import get_llm
-from api.main import app
 
 
 def medir_latencias_secretos():
