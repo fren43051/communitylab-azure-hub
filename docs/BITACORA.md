@@ -123,11 +123,14 @@ La arquitectura integra:
 
 * **Límite de peticiones del webhook (1 nov):** `api/webhooks.py` rechaza con 429 (y `Retry-After`) a quien supere `WEBHOOK_RATE_LIMIT_POR_MIN` peticiones por minuto desde la misma IP (60 por defecto, `0` lo desactiva). Se aplica antes de validar el secreto, así también frena los intentos de adivinarlo. La ventana vive en memoria de cada réplica y rastrea hasta 1000 IP. Nuevas pruebas en `tests/test_rate_limit.py`. También se publicaron `LICENSE`, `SECURITY.md` y la bitácora pasó a `docs/`; `docs/SEGUIMIENTO_PI.md` (memoria local del agente) queda fuera de Git. Pendiente: desplegar con `azure_deploy.ps1`.
 
+* **Despliegue del límite y prueba del panel (1 nov):** imagen `20261101060608` desplegada en API y panel con el límite de peticiones. Comprobado en la API real: 70 peticiones seguidas dieron 60 × 401 y 10 × 429. Prueba de extremo a extremo con un navegador automático contra el panel desplegado: login, «Buscar borradores en Azure», «Cargar para revisión», alias `prueba-e2e` y clic en «Aprobar y guardar versión final». Resultado: `paquete-distribucion-aprobado.json` creado en Blob y la fila `Semana_44_2026-20261101071707` pasó a `aprobado` en PostgreSQL con revisor y fecha. Se borraron de Blob 12 paquetes de prueba (`demo-*`, `verificacion-*`, `prueba-db`, `Semana_Prueba_Mejoras`); los 19 con nombre de periodo se conservaron. Las tres apps siguen con `minReplicas` 0 (arranque en frío en la primera visita).
+
 ### ⏭️ Pendiente
 1. Crear la API key nueva en n8n, ejecutar `n8n_rotar_api_key.ps1` y eliminar la antigua en n8n.
 2. ~~Configurar el n8n de Azure~~ **Hecho (26 oct):** cuenta creada, workflows importados, credencial Header Auth «CommunityLab Webhook Secret» creada por API y asignada al nodo HTTP de la ingesta, ambos workflows activos. Probado: ingesta ➜ API de Azure ➜ `procesado` y guardado en PostgreSQL; callback aprobar ➜ `listo_para_publicar`, rechazar ➜ `solo_notificar` (HTTP 200). API key del n8n de Azure guardada en `communitylab-n8n-api-key`. Coste aprox. 35-45 USD/mes. Falta rotar esa key. El lote de prueba `azure-n8n-1` ya se borró (1 nov).
-3. Borrar paquetes de prueba que quedan en Blob: `2026-10-21-Semana_Prueba_Mejoras`, `2026-10-21-demo-*`, `2026-10-25-demo-mixto-2026`, `2026-10-25-prueba-db`.
-4. Pausar PostgreSQL al terminar (`azure_pausar.ps1 -Accion pausar`).
+3. ~~Borrar paquetes de prueba de Blob~~ **Hecho (1 nov).** Quedan 19 paquetes con nombre de periodo; revisar si alguno sobra.
+4. Pausar PostgreSQL al terminar (`azure_pausar.ps1 -Accion pausar`) y reactivarlo con `-Accion reanudar` al volver a trabajar.
+5. Añadir capturas o un GIF del panel en `docs/img/` y enlazarlas en el README.
 
 ---
 
