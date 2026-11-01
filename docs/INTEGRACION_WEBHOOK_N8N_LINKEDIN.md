@@ -588,7 +588,7 @@ ngrok config add-authtoken <tu-authtoken-de-ngrok>
 ### 9.2 Dominio dev fijo
 
 La cuenta de ngrok ya contaba con un **dominio dev gratuito y permanente**
-(`vocal-sharing-tahr.ngrok-free.app` en esta implementación), visible en
+(`<tu-dominio-dev>.ngrok-free.app` en esta guía), visible en
 `https://dashboard.ngrok.com/domains`. A diferencia de las URLs aleatorias
 que ngrok asigna por defecto en cada sesión, este dominio se mantiene fijo
 entre reinicios del túnel, lo cual evita tener que reconfigurar la URL en el
@@ -597,7 +597,7 @@ nodo HTTP Request de n8n cada vez.
 ### 9.3 Levantar el túnel apuntando al dominio fijo
 
 ```powershell
-ngrok http --url=vocal-sharing-tahr.ngrok-free.app 8000
+ngrok http --url=<tu-dominio-dev>.ngrok-free.app 8000
 ```
 
 Salida real confirmada:
@@ -608,13 +608,13 @@ Account                        Nelson Enrique Reyes (Plan: Free)
 Version                        3.39.9-msix-stable
 Region                         United States (us)
 Web Interface                  http://127.0.0.1:4040
-Forwarding                     https://vocal-sharing-tahr.ngrok-free.app -> http://localhost:8000
+Forwarding                     https://<tu-dominio-dev>.ngrok-free.app -> http://localhost:8000
 ```
 
 ### 9.4 Verificación del túnel
 
 ```powershell
-Invoke-RestMethod -Method Get -Uri "https://vocal-sharing-tahr.ngrok-free.app/health"
+Invoke-RestMethod -Method Get -Uri "https://<tu-dominio-dev>.ngrok-free.app/health"
 ```
 
 Respuesta real obtenida (idéntica a la de `localhost`, confirmando que el

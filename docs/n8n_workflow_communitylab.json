@@ -35,7 +35,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://communitylab-api.ambitioussea-bdbb1302.westus.azurecontainerapps.io/api/webhooks/linkedin",
+        "url": "https://communitylab-api.<dominio-del-entorno>.westus.azurecontainerapps.io/api/webhooks/linkedin",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,

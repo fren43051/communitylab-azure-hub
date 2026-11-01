@@ -47,3 +47,6 @@ Thumbs.db
 # Estado local de herramientas
 .junie/
 .langgraph_api/
+
+# Memoria local de sesiones para el agente (no se publica)
+docs/SEGUIMIENTO_PI.md

@@ -70,13 +70,12 @@ proyecto Foundry, a la de la cuenta `foundry-fabian` y al usuario. Las dos Conta
 
 ## 5. Pendientes y recomendaciones
 
-1. **Rotar la API key de Foundry** que se compartió en el chat (no se usa en el código).
-2. **Rotar la clave del panel y la de PostgreSQL** si se compartieron (se mostraron en el chat). Si cambia la de PostgreSQL, actualizar también `communitylab-db-conn` en Key Vault.
-3. **n8n:** el siguiente paso acordado es una guía paso a paso para integrar n8n con el webhook (`docs/INTEGRACION_WEBHOOK_N8N_LINKEDIN.md`, `docs/n8n_workflow_communitylab.json`). Se dejó el webhook intacto para esto.
-4. Valorar usar el agente de Foundry solo en el nodo de FAQ (requiere rol `Azure AI User` para las Container Apps y tocar `nodes.py`).
-5. Controlar costes: `azure_pausar.ps1 -Accion pausar` al dormir; o `--min-replicas 0`.
-6. Panel protegido solo con usuario/clave; para SSO activar Entra ID en la Container App.
-7. Idempotencia del webhook compartida entre réplicas en la tabla `communitylab_idempotencia` (memoria como primer nivel y respaldo).
+1. **Rotar las claves** de Foundry, del panel y de PostgreSQL de forma periódica. Si cambia la de PostgreSQL, actualizar también `communitylab-db-conn` en Key Vault.
+2. **n8n:** el siguiente paso acordado es una guía paso a paso para integrar n8n con el webhook (`docs/INTEGRACION_WEBHOOK_N8N_LINKEDIN.md`, `docs/n8n_workflow_communitylab.json`). Se dejó el webhook intacto para esto.
+3. Valorar usar el agente de Foundry solo en el nodo de FAQ (requiere rol `Azure AI User` para las Container Apps y tocar `nodes.py`).
+4. Controlar costes: `azure_pausar.ps1 -Accion pausar` al dormir; o `--min-replicas 0`.
+5. Panel protegido solo con usuario/clave; para SSO activar Entra ID en la Container App.
+6. Idempotencia del webhook compartida entre réplicas en la tabla `communitylab_idempotencia` (memoria como primer nivel y respaldo).
 
 ## 6. Preferencias del usuario
 

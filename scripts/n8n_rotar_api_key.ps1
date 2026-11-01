@@ -4,13 +4,17 @@
 # 2. Ejecuta:  .\scripts\n8n_rotar_api_key.ps1
 #    La clave se pide oculta, se prueba contra n8n, se guarda como nueva version del secreto
 #    `communitylab-n8n-api-key` y se desactivan las versiones anteriores.
-# 3. En n8n, elimina la clave antigua (la que se pego en el chat).
+# 3. En n8n, elimina la clave antigua.
+#
+# Uso:  .\scripts\n8n_rotar_api_key.ps1 -UrlN8n https://<tu-n8n>   (o define la variable de entorno N8N_URL)
 param(
     [string]$Vault = "foundry-vault1",
     [string]$Secreto = "communitylab-n8n-api-key",
-    [string]$UrlN8n = "https://vocal-sharing-tahr.ngrok-free.app"
+    [string]$UrlN8n = $env:N8N_URL
 )
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($UrlN8n)) { throw "Indica la URL de n8n con -UrlN8n o la variable de entorno N8N_URL." }
+$UrlN8n = $UrlN8n.TrimEnd('/')
 
 $segura = Read-Host -AsSecureString "Pega la NUEVA API key de n8n (no se muestra)"
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura)

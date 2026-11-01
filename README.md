@@ -456,7 +456,7 @@ Un n8n en `localhost` no es alcanzable desde las Container Apps: para el panel d
 
 Datos demo en `datos demo/`: `n8n_demo_nuevo_20.json` (Requestly ➜ `POST .../webhook/linkedin-events`, `Content-Type: application/json`) y `panel_demo_nuevo_15.json` (carga manual en el panel con *Archivo JSON*). `python scripts/verificar_decision_db.py` comprueba contra la base que aprobar o rechazar actualiza la fila (`pendiente` ➜ `aprobado` ➜ `rechazado`).
 
-**Alternativa, n8n local expuesto con ngrok:** el contenedor `N8N` se ejecuta con `WEBHOOK_URL` y `N8N_EDITOR_BASE_URL` apuntando al dominio fijo de ngrok (`https://vocal-sharing-tahr.ngrok-free.app/`), con los datos persistentes en `C:\n8n-data-nuevo` (montado en `/home/node/.n8n`; en Windows requiere `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false`) y `--restart unless-stopped`, con la credencial *Header Auth* «CommunityLab Webhook Secret» y los dos workflows de `docs/` importados. Los secretos `communitylab-n8n-ingest-webhook` (`.../webhook/linkedin-events`) y `communitylab-n8n-approval-webhook` (`.../webhook/communitylab-aprobacion`) del Vault usan ese dominio, así que el panel desplegado puede enviar a n8n y recibir el callback. Requiere el PC encendido, Docker Desktop y el endpoint de ngrok activo; si ngrok cambia el dominio, actualiza esos dos secretos. Comprobación: `curl https://vocal-sharing-tahr.ngrok-free.app/healthz` debe devolver `{"status":"ok"}`.
+**Alternativa, n8n local expuesto con ngrok:** el contenedor `N8N` se ejecuta con `WEBHOOK_URL` y `N8N_EDITOR_BASE_URL` apuntando al dominio fijo de ngrok (`https://<tu-dominio-dev>.ngrok-free.app/`), con los datos persistentes en `C:\n8n-data-nuevo` (montado en `/home/node/.n8n`; en Windows requiere `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false`) y `--restart unless-stopped`, con la credencial *Header Auth* «CommunityLab Webhook Secret» y los dos workflows de `docs/` importados. Los secretos `communitylab-n8n-ingest-webhook` (`.../webhook/linkedin-events`) y `communitylab-n8n-approval-webhook` (`.../webhook/communitylab-aprobacion`) del Vault usan ese dominio, así que el panel desplegado puede enviar a n8n y recibir el callback. Requiere el PC encendido, Docker Desktop y el endpoint de ngrok activo; si ngrok cambia el dominio, actualiza esos dos secretos. Comprobación: `curl https://<tu-dominio-dev>.ngrok-free.app/healthz` debe devolver `{"status":"ok"}`.
 
 **Reparto de responsabilidades: panel = revisión manual, n8n = solo automático.**
 
@@ -584,3 +584,11 @@ Cobertura de pruebas (`python -m pytest -q`, también en CI):
 * **Ids y n8n:** estabilidad de ids en reintentos, lotes distintos sin colisión, guardado atómico, huella independiente del orden de las interacciones, caché de secretos ausentes y Header Auth de los Webhook de n8n.
 * **Evaluador de prompts:** calificación estricta y ajustada, que `descartar` solo se perdone en los 13 casos listados, la escala de sentimiento y la versión del prompt (`tests/test_evaluacion.py`, sin llamar a ningún LLM).
 * **Persistencia e idempotencia compartida:** guardado en PostgreSQL tras el lote, actualización de la fila al aprobar o rechazar y respuesta de lotes repetidos desde la tabla `communitylab_idempotencia` (las pruebas usan un SQLite temporal).
+
+---
+
+## 📄 Licencia, seguridad y bitácora
+
+* **Licencia:** [MIT](LICENSE).
+* **Seguridad:** para reportar una vulnerabilidad de forma privada, lee [SECURITY.md](SECURITY.md). Los datos de data/ y datos demo/ son simulados.
+* **Bitácora de desarrollo:** [docs/BITACORA.md](docs/BITACORA.md).
